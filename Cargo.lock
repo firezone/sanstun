@@ -713,8 +713,7 @@ dependencies = [
 [[package]]
 name = "sans-io-time"
 version = "0.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6e1c4baf93f2fbecd194191bdb8b911b14f37ae35f0d1e1cbfb4cb6e067e8c52"
+source = "git+https://github.com/ystreet/sans-io-time?branch=main#93bde5aed3ed121ed8740a70ef650f44913ec31b"
 
 [[package]]
 name = "sanstun"

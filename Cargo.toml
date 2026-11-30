@@ -60,3 +60,6 @@ codegen-units = 1
 [profile.bench]
 lto = true
 codegen-units = 1
+
+[patch.crates-io]
+sans-io-time = { git = "https://github.com/ystreet/sans-io-time", branch = "main" }
