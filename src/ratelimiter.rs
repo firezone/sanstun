@@ -1,20 +1,19 @@
 use crate::Timestamp;
-use crate::timers::elapsed;
 use alloc::collections::BTreeMap;
 use core::net::{IpAddr, Ipv4Addr};
-use core::time::Duration;
+use jiff::SignedDuration;
 
 const DEFAULT_HANDSHAKE_LIMIT: u64 = 100;
 
-const PACKETS_PER_SECOND: u32 = 20;
-const PACKETS_BURSTABLE: u32 = 5;
-const PACKET_COST: Duration = Duration::from_nanos(1_000_000_000 / PACKETS_PER_SECOND as u64);
-const TOKEN_MAX: Duration = PACKET_COST.saturating_mul(PACKETS_BURSTABLE);
+const PACKETS_PER_SECOND: i64 = 20;
+const PACKETS_BURSTABLE: i32 = 5;
+const PACKET_COST: SignedDuration = SignedDuration::from_nanos(1_000_000_000 / PACKETS_PER_SECOND);
+const TOKEN_MAX: SignedDuration = PACKET_COST.saturating_mul(PACKETS_BURSTABLE);
 
 /// How long an idle source keeps its bucket.
 ///
 /// The bucket must be full by then so removal does not change the source's budget.
-const IDLE_TIMEOUT: Duration = Duration::from_secs(1);
+const IDLE_TIMEOUT: SignedDuration = SignedDuration::from_secs(1);
 const _: () = assert!(IDLE_TIMEOUT.as_nanos() >= TOKEN_MAX.as_nanos());
 
 /// How many sources the limiter tracks unless configured otherwise.
@@ -56,7 +55,7 @@ impl RateLimiter {
 
     /// Counts a handshake message and returns whether it exceeds this second's limit.
     pub(crate) fn is_under_load(&mut self, now: Timestamp) -> bool {
-        if elapsed(self.window_start, now) >= Duration::from_secs(1) {
+        if now.duration_since(self.window_start) >= SignedDuration::from_secs(1) {
             self.count = 0;
             self.window_start = now;
         }
@@ -96,12 +95,12 @@ impl RateLimiter {
 
     /// Removes idle buckets, at most once per `IDLE_TIMEOUT`.
     fn gc(&mut self, now: Timestamp) {
-        if elapsed(self.last_gc, now) < IDLE_TIMEOUT {
+        if now.duration_since(self.last_gc) < IDLE_TIMEOUT {
             return;
         }
 
         for _ in self.buckets.extract_if(.., |_, bucket| {
-            elapsed(bucket.last_seen, now) >= IDLE_TIMEOUT
+            now.duration_since(bucket.last_seen) >= IDLE_TIMEOUT
         }) {}
         self.last_gc = now;
     }
@@ -124,13 +123,15 @@ impl From<IpAddr> for Source {
 }
 
 struct Bucket {
-    tokens: Duration,
+    tokens: SignedDuration,
     last_seen: Timestamp,
 }
 
 impl Bucket {
     fn take(&mut self, now: Timestamp) -> bool {
-        self.tokens = (self.tokens + elapsed(self.last_seen, now)).min(TOKEN_MAX);
+        // A clock that went backwards refills nothing rather than draining the bucket.
+        let refill = now.duration_since(self.last_seen).max(SignedDuration::ZERO);
+        self.tokens = (self.tokens + refill).min(TOKEN_MAX);
         self.last_seen = now;
 
         if self.tokens < PACKET_COST {

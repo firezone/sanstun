@@ -113,7 +113,7 @@ mod tunnel;
 pub use errors::Error;
 pub use index::TunnelId;
 pub use interface::{Interface, Received};
-pub use jiff::Timestamp;
+pub use jiff::{SignedDuration, Timestamp};
 pub use keys::{PresharedKey, PublicKey, StaticSecret};
 pub use message::{
     CookieReply, DataMessage, Datagram, HandshakeInitiation, HandshakeResponse, ReceivedMessage,

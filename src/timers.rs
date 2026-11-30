@@ -3,6 +3,7 @@
 use crate::Timestamp;
 use core::ops::{Index, IndexMut};
 use core::time::Duration;
+use jiff::SignedDuration;
 
 pub(crate) const REKEY_AFTER_TIME: Duration = Duration::from_secs(120);
 pub(crate) const REJECT_AFTER_TIME: Duration = Duration::from_secs(180);
@@ -10,15 +11,10 @@ const REKEY_ATTEMPT_TIME: Duration = Duration::from_secs(90);
 const REKEY_TIMEOUT: Duration = Duration::from_secs(5);
 const KEEPALIVE_TIMEOUT: Duration = Duration::from_secs(10);
 pub(crate) const COOKIE_EXPIRATION_TIME: Duration = Duration::from_secs(120);
-pub(crate) const MAX_JITTER: Duration = Duration::from_millis(333);
+pub(crate) const MAX_JITTER: SignedDuration = SignedDuration::from_millis(333);
 pub(crate) const REKEY_AFTER_MESSAGES: u64 = 1 << 60;
 /// The exclusive counter limit, leaving room for the replay window's arithmetic.
 pub(crate) const REJECT_AFTER_MESSAGES: u64 = u64::MAX - (1 << 13);
-
-/// Returns the time from `earlier` to `now`, or zero if `now` is before `earlier`.
-pub(crate) fn elapsed(earlier: Timestamp, now: Timestamp) -> Duration {
-    Duration::try_from(now.duration_since(earlier)).unwrap_or(Duration::ZERO)
-}
 
 #[derive(Debug)]
 pub(crate) enum TimerName {

@@ -8,13 +8,12 @@ use crate::message::{
 };
 use crate::ratelimiter::RateLimiter;
 use crate::tai64n::Tai64N;
-use crate::timers::elapsed;
 use crate::{Datagram, Error, PublicKey, StaticSecret, Timestamp, Tunnel, TunnelConfig};
 
 use alloc::collections::BTreeMap;
 use alloc::sync::{Arc, Weak};
 use core::net::{IpAddr, SocketAddr};
-use core::time::Duration;
+use jiff::SignedDuration;
 
 use crate::rng::ForwardSecureRng;
 use rand::RngExt;
@@ -22,7 +21,7 @@ use subtle::ConstantTimeEq as _;
 use zeroize::Zeroizing;
 
 /// How long a cookie secret is used before it is replaced.
-const COOKIE_SECRET_MAX_AGE: Duration = Duration::from_secs(120);
+const COOKIE_SECRET_MAX_AGE: SignedDuration = SignedDuration::from_secs(120);
 const COOKIE_SIZE: usize = 16;
 
 const COOKIE_NONCE_SIZE: usize = 24;
@@ -320,7 +319,7 @@ impl Interface {
 
     /// Returns the cookie secret, replacing it once it reaches `COOKIE_SECRET_MAX_AGE`.
     fn cookie_secret(&mut self, now: Timestamp) -> &[u8; 32] {
-        if elapsed(self.cookie_secret_created_at, now) >= COOKIE_SECRET_MAX_AGE {
+        if now.duration_since(self.cookie_secret_created_at) >= COOKIE_SECRET_MAX_AGE {
             self.rng.fill(&mut self.cookie_secret[..]);
             self.cookie_secret_created_at = now;
         }
@@ -474,7 +473,7 @@ mod tests {
         init
     }
 
-    fn secs(n: u64) -> Duration {
-        Duration::from_secs(n)
+    fn secs(n: i64) -> SignedDuration {
+        SignedDuration::from_secs(n)
     }
 }

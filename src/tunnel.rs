@@ -10,7 +10,7 @@ use crate::ring_buffer::RingBuffer;
 use crate::session::{
     DecapsulateBatch, DecryptedBatch, EncapsulateBatch, Plaintext, Role, Sessions,
 };
-use crate::timers::{MAX_JITTER, TimerName, Timers, elapsed};
+use crate::timers::{MAX_JITTER, TimerName, Timers};
 
 use crate::rng::ForwardSecureRng;
 use rand::{CryptoRng, RngExt};
@@ -18,6 +18,7 @@ use rand::{CryptoRng, RngExt};
 use alloc::sync::Arc;
 use core::iter;
 use core::time::Duration;
+use jiff::SignedDuration;
 
 /// An action for the caller, returned by [`Tunnel::poll_event`].
 #[derive(Debug)]
@@ -524,8 +525,8 @@ impl Tunnel {
 
         if let Some(scheduled_handshake_at) = self.timers.scheduled_handshake() {
             debug_assert!(
-                Duration::try_from(scheduled_handshake_at.duration_since(now))
-                    .is_ok_and(|remaining| remaining <= MAX_JITTER),
+                (SignedDuration::ZERO..=MAX_JITTER)
+                    .contains(&scheduled_handshake_at.duration_since(now)),
                 "the scheduled handshake must be within the jitter interval"
             );
 
@@ -640,7 +641,8 @@ impl Tunnel {
         }
 
         if handshake_initiation_required {
-            let jitter = self.rng.random_range(Duration::ZERO..=MAX_JITTER);
+            let jitter =
+                SignedDuration::from_nanos_i128(self.rng.random_range(0..=MAX_JITTER.as_nanos()));
 
             self.timers.schedule_handshake(now + jitter);
 
@@ -747,9 +749,9 @@ impl Tunnel {
         self.events.push_back(Event::ConnectionExpired);
     }
 
-    pub fn time_since_last_handshake(&self, now: Timestamp) -> Option<Duration> {
+    pub fn time_since_last_handshake(&self, now: Timestamp) -> Option<SignedDuration> {
         let current = self.sessions.current()?;
 
-        Some(elapsed(current.established_at(), now))
+        Some(now.duration_since(current.established_at()))
     }
 }
