@@ -5,12 +5,12 @@
 
 use std::hint::black_box;
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use criterion::{BatchSize, Criterion};
 use sanstun::{
-    HandshakeInitiation, HandshakeResponse, Interface, Received, ReceivedMessage, Tunnel,
-    TunnelConfig,
+    HandshakeInitiation, HandshakeResponse, Interface, Received, ReceivedMessage, Timestamp,
+    Tunnel, TunnelConfig,
 };
 use zeroize::Zeroizing;
 
@@ -19,7 +19,7 @@ const ADDR: SocketAddr = SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::new(10, 0, 0
 const STEP: Duration = Duration::from_nanos(1);
 
 fn bench_handshake(c: &mut Criterion) {
-    let mut now = Instant::now();
+    let mut now = Timestamp::UNIX_EPOCH;
     let mut group = c.benchmark_group("handshake");
 
     let mut interface_a = interface(now);
@@ -121,13 +121,8 @@ fn bench_handshake(c: &mut Criterion) {
 }
 
 /// Creates an interface that never requires cookies.
-fn interface(now: Instant) -> Interface {
-    Interface::new(
-        Zeroizing::new(rand::random()),
-        now,
-        Duration::from_secs(1_700_000_000),
-    )
-    .with_handshake_limit(u64::MAX)
+fn interface(now: Timestamp) -> Interface {
+    Interface::new(Zeroizing::new(rand::random()), now).with_handshake_limit(u64::MAX)
 }
 
 /// Sends a new initiation from `a` to `b` and returns `b`'s response, received by `a`'s interface.
@@ -136,7 +131,7 @@ fn handshake(
     a: &mut Tunnel,
     interface_b: &mut Interface,
     b: &mut Tunnel,
-    now: Instant,
+    now: Timestamp,
 ) -> HandshakeResponse {
     let initiation = receive_initiation(interface_b, &a.initiate_handshake(now).unwrap(), now);
     let response = b.handle_handshake_initiation(initiation, now).unwrap();
@@ -153,7 +148,7 @@ fn handshake(
 fn receive_initiation(
     interface: &mut Interface,
     initiation: &[u8],
-    now: Instant,
+    now: Timestamp,
 ) -> HandshakeInitiation {
     let Received::Message(ReceivedMessage::HandshakeInitiation(initiation)) =
         interface.receive(ADDR, initiation, now).unwrap()

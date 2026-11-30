@@ -6,9 +6,10 @@ use crate::harness::{
     REJECT_AFTER_TIME, REKEY_TIMEOUT, Sim, classify, ipv4_packet, secs,
 };
 use sanstun::{
-    Datagram, Error, Interface, PublicKey, Received, ReceivedMessage, Tunnel, TunnelConfig,
+    Datagram, Error, Interface, PublicKey, Received, ReceivedMessage, Timestamp, Tunnel,
+    TunnelConfig,
 };
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use zeroize::Zeroizing;
 
 #[test]
@@ -73,7 +74,7 @@ fn established_session_started_with_the_first_of_several_initiations() {
         panic!("expected one establishment");
     };
     assert_eq!(started_at, initiated_at);
-    assert!(confirmed_at - started_at >= REKEY_TIMEOUT);
+    assert!(confirmed_at >= started_at + REKEY_TIMEOUT);
 }
 
 #[test]
@@ -173,9 +174,9 @@ fn replayed_handshake_initiation_is_rejected_after_the_tunnel_is_replaced() {
 // The interface only checks initiations for replays if a tunnel for their peer already exists.
 #[test]
 fn initiation_received_before_its_tunnel_exists_is_rejected() {
-    let now = Instant::now();
-    let mut a = Interface::new(Zeroizing::new([1; 32]), now, Duration::ZERO);
-    let mut b = Interface::new(Zeroizing::new([2; 32]), now, Duration::ZERO);
+    let now = Timestamp::UNIX_EPOCH;
+    let mut a = Interface::new(Zeroizing::new([1; 32]), now);
+    let mut b = Interface::new(Zeroizing::new([2; 32]), now);
     let mut a_to_b = a
         .new_tunnel(b.static_public(), TunnelConfig::default(), now)
         .unwrap();
@@ -196,9 +197,9 @@ fn initiation_received_before_its_tunnel_exists_is_rejected() {
 
 #[test]
 fn initiation_received_after_its_tunnels_were_dropped_is_rejected() {
-    let now = Instant::now();
-    let mut a = Interface::new(Zeroizing::new([1; 32]), now, Duration::ZERO);
-    let mut b = Interface::new(Zeroizing::new([2; 32]), now, Duration::ZERO);
+    let now = Timestamp::UNIX_EPOCH;
+    let mut a = Interface::new(Zeroizing::new([1; 32]), now);
+    let mut b = Interface::new(Zeroizing::new([2; 32]), now);
     let mut a_to_b = a
         .new_tunnel(b.static_public(), TunnelConfig::default(), now)
         .unwrap();
@@ -221,7 +222,7 @@ fn initiation_received_after_its_tunnels_were_dropped_is_rejected() {
 // A peer keeps its replay protection while it has no tunnel, even if tunnels for others come and go.
 #[test]
 fn replayed_handshake_initiation_is_rejected_by_a_later_tunnel_for_the_same_peer() {
-    let now = Instant::now();
+    let now = Timestamp::UNIX_EPOCH;
     let (mut b, b_to_a, init) = accepted_initiation(now);
     let a_public = b_to_a.remote_static_public();
     drop(b_to_a);
@@ -236,9 +237,9 @@ fn replayed_handshake_initiation_is_rejected_by_a_later_tunnel_for_the_same_peer
 }
 
 /// Returns a responder, its tunnel and the handshake initiation which that tunnel accepted.
-fn accepted_initiation(now: Instant) -> (Interface, Tunnel, Datagram) {
-    let mut a = Interface::new(Zeroizing::new([1; 32]), now, Duration::ZERO);
-    let mut b = Interface::new(Zeroizing::new([2; 32]), now, Duration::ZERO);
+fn accepted_initiation(now: Timestamp) -> (Interface, Tunnel, Datagram) {
+    let mut a = Interface::new(Zeroizing::new([1; 32]), now);
+    let mut b = Interface::new(Zeroizing::new([2; 32]), now);
     let init = a
         .new_tunnel(b.static_public(), TunnelConfig::default(), now)
         .unwrap()
@@ -257,7 +258,7 @@ fn handle_initiation(
     interface: &mut Interface,
     tunnel: &mut Tunnel,
     init: &[u8],
-    now: Instant,
+    now: Timestamp,
 ) -> Result<Datagram, Error> {
     let Ok(Received::Message(ReceivedMessage::HandshakeInitiation(init))) =
         interface.receive("1.2.3.4:51820".parse().unwrap(), init, now)
@@ -462,12 +463,8 @@ fn tunnel_rejects_low_order_peer_static_key() {
             0xd0, 0x9f, 0x11, 0x57,
         ],
     ];
-    let now = Instant::now();
-    let mut interface = Interface::new(
-        Zeroizing::new([0; 32]),
-        now,
-        Duration::from_secs(1_700_000_000),
-    );
+    let now = Timestamp::UNIX_EPOCH;
+    let mut interface = Interface::new(Zeroizing::new([0; 32]), now);
 
     for point in low_order_points {
         let tunnel = interface.new_tunnel(PublicKey::from(point), TunnelConfig::default(), now);

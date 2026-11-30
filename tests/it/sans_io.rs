@@ -127,9 +127,8 @@ fn different_seeds_produce_different_jitter() {
         tunn.handle_timeout(retry_due);
         assert!(tunn.poll_event().is_none());
 
-        tunn.poll_timeout()
-            .expect("a scheduled retry")
-            .duration_since(retry_due)
+        let jitter_at = tunn.poll_timeout().expect("a scheduled retry");
+        Duration::try_from(jitter_at.duration_since(retry_due)).expect("the retry is not early")
     }
 
     assert_eq!(first_jitter(1), first_jitter(1));

@@ -1,5 +1,6 @@
 use super::index::Index;
 use super::timers::COOKIE_EXPIRATION_TIME;
+use crate::Timestamp;
 use crate::crypto::{
     SharedKey, aead_chacha20_open, aead_chacha20_seal, b2s_hash, b2s_hmac, b2s_hmac2,
     b2s_keyed_mac_16, dh, xaead_open,
@@ -11,10 +12,9 @@ use crate::message::{
     HandshakeInitiation, HandshakeResponse, InnerHandshakeInitiation, ReplayCheck,
 };
 use crate::session::{Role, Session};
-use crate::tai64n::{Tai64N, TimeStamper};
+use crate::tai64n::Tai64N;
 use core::fmt::Debug;
 use rand::CryptoRng;
-use std::time::Instant;
 use subtle::ConstantTimeEq as _;
 use zeroize::Zeroizing;
 
@@ -63,7 +63,7 @@ struct HandshakeInitSentState {
     hash: [u8; KEY_LEN],
     chaining_key: Zeroizing<[u8; KEY_LEN]>,
     ephemeral_private: x25519_dalek::ReusableSecret,
-    time_sent: Instant,
+    time_sent: Timestamp,
 }
 
 impl core::fmt::Debug for HandshakeInitSentState {
@@ -92,7 +92,6 @@ pub(crate) struct Handshake {
     previous: HandshakeState,
     state: HandshakeState,
     cookies: Cookies,
-    stamper: TimeStamper,
 }
 
 #[derive(Default)]
@@ -105,7 +104,7 @@ struct Cookies {
 #[derive(Clone, Copy)]
 struct WriteCookie {
     value: [u8; 16],
-    received_at: Instant,
+    received_at: Timestamp,
 }
 
 /// Parses and authenticates a handshake initiation addressed to `static_public`.
@@ -217,7 +216,6 @@ impl Handshake {
         static_public: PublicKey,
         peer_static_public: PublicKey,
         preshared_key: Option<PresharedKey>,
-        stamper: TimeStamper,
     ) -> Result<Handshake, Error> {
         let params = NoiseParams::new(
             static_private,
@@ -230,7 +228,6 @@ impl Handshake {
             params,
             previous: HandshakeState::None,
             state: HandshakeState::None,
-            stamper,
             cookies: Default::default(),
         })
     }
@@ -243,7 +240,7 @@ impl Handshake {
         matches!(self.state, HandshakeState::InitSent(_))
     }
 
-    pub(crate) fn in_flight_initiation(&self) -> Option<(Instant, Index)> {
+    pub(crate) fn in_flight_initiation(&self) -> Option<(Timestamp, Index)> {
         match self.state {
             HandshakeState::InitSent(HandshakeInitSentState {
                 time_sent,
@@ -263,7 +260,7 @@ impl Handshake {
         matches!(self.state, HandshakeState::Expired)
     }
 
-    pub(crate) fn cookie_expiration(&self) -> Option<Instant> {
+    pub(crate) fn cookie_expiration(&self) -> Option<Timestamp> {
         Some(self.cookies.write_cookie?.received_at + COOKIE_EXPIRATION_TIME)
     }
 
@@ -276,7 +273,7 @@ impl Handshake {
         &mut self,
         local_index: Index,
         rng: &mut impl CryptoRng,
-        now: Instant,
+        now: Timestamp,
     ) -> [u8; HANDSHAKE_INIT_SZ] {
         let (mut initiation, state) = self.format_handshake_initiation(local_index, rng, now);
 
@@ -292,7 +289,7 @@ impl Handshake {
         packet: &HandshakeInitiation,
         local_index: Index,
         rng: &mut impl CryptoRng,
-        now: Instant,
+        now: Timestamp,
     ) -> Result<([u8; HANDSHAKE_RESP_SZ], Session), Error> {
         let InnerHandshakeInitiation {
             // msg.sender_index = little_endian(initiator.sender_index)
@@ -344,7 +341,7 @@ impl Handshake {
     pub(super) fn receive_handshake_response(
         &mut self,
         packet: HandshakeResponse,
-        now: Instant,
+        now: Timestamp,
     ) -> Result<Session, Error> {
         // A delayed response may belong to the previous initiation.
         let state = match (&self.state, &self.previous) {
@@ -408,7 +405,7 @@ impl Handshake {
     pub(super) fn receive_cookie_reply(
         &mut self,
         packet: CookieReply,
-        now: Instant,
+        now: Timestamp,
     ) -> Result<(), Error> {
         let mac1 = match self.cookies.last_mac1 {
             Some(mac) => mac,
@@ -446,7 +443,7 @@ impl Handshake {
         &self,
         local_index: Index,
         rng: &mut impl CryptoRng,
-        now: Instant,
+        now: Timestamp,
     ) -> ([u8; HANDSHAKE_INIT_SZ], HandshakeInitSentState) {
         let mut dst = [0u8; HANDSHAKE_INIT_SZ];
 
@@ -501,7 +498,7 @@ impl Handshake {
         // key = HMAC(temp, initiator.chaining_key || 0x2)
         let key = b2s_hmac2(&temp, &chaining_key, &[0x02]);
         // msg.encrypted_timestamp = AEAD(key, 0, TAI64N(), initiator.hash)
-        let timestamp = self.stamper.stamp(now);
+        let timestamp = Tai64N::stamp(now);
         aead_chacha20_seal(encrypted_timestamp, &key, 0, &timestamp, &hash);
         // initiator.hash = HASH(initiator.hash || msg.encrypted_timestamp)
         hash = b2s_hash(&hash, encrypted_timestamp);
@@ -530,7 +527,7 @@ impl Handshake {
         local_index: Index,
         peer_index: u32,
         rng: &mut impl CryptoRng,
-        now: Instant,
+        now: Timestamp,
     ) -> Result<([u8; HANDSHAKE_RESP_SZ], Session), Error> {
         let mut dst = [0u8; HANDSHAKE_RESP_SZ];
 

@@ -2,18 +2,18 @@ use super::{
     index::{Index, TunnelId},
     timers::{REJECT_AFTER_MESSAGES, REJECT_AFTER_TIME, REKEY_AFTER_MESSAGES, REKEY_AFTER_TIME},
 };
+use crate::Timestamp;
 use crate::crypto::{AeadKey, nonce};
 use crate::errors::Error;
 use crate::message::{AEAD_TAG_SZ, DATA, DATA_HEADER_SZ, DataMessage, TransportData};
 use crate::replay::ReceivingKeyCounterValidator;
 use core::num::NonZeroUsize;
 use core::time::Duration;
-use std::time::Instant;
 use zeroize::Zeroizing;
 
 pub(crate) struct Session {
     id: SessionId,
-    established_at: Instant,
+    established_at: Timestamp,
     role: Role,
     sent_data: bool,
     received_data: bool,
@@ -56,7 +56,7 @@ impl Session {
         receiving_key: &[u8; 32],
         sending_key: &[u8; 32],
         role: Role,
-        now: Instant,
+        now: Timestamp,
     ) -> Session {
         Session {
             id: SessionId(0),
@@ -73,7 +73,7 @@ impl Session {
         }
     }
 
-    pub(crate) fn established_at(&self) -> Instant {
+    pub(crate) fn established_at(&self) -> Timestamp {
         self.established_at
     }
 
@@ -87,7 +87,7 @@ impl Session {
     }
 
     /// Returns the rekey deadline for an initiator session that has sent data.
-    pub(crate) fn rekey_after_time_on_send(&self) -> Option<Instant> {
+    pub(crate) fn rekey_after_time_on_send(&self) -> Option<Timestamp> {
         if self.role != Role::Initiator || !self.sent_data {
             return None;
         }
@@ -100,7 +100,7 @@ impl Session {
         &self,
         keepalive_timeout: Duration,
         rekey_timeout: Duration,
-    ) -> Option<Instant> {
+    ) -> Option<Timestamp> {
         if self.role != Role::Initiator || !self.received_data {
             return None;
         }
@@ -108,18 +108,18 @@ impl Session {
         Some(self.established_at + REJECT_AFTER_TIME - keepalive_timeout - rekey_timeout)
     }
 
-    pub(crate) fn expires_at(&self) -> Instant {
+    pub(crate) fn expires_at(&self) -> Timestamp {
         self.established_at + REJECT_AFTER_TIME
     }
 
-    pub(crate) fn expired_at(&self, time: Instant) -> bool {
+    pub(crate) fn expired_at(&self, time: Timestamp) -> bool {
         time >= self.expires_at()
     }
 
     /// Returns whether the session has enough time left to send a packet.
     ///
     /// Sending stops `keepalive_timeout` before expiry to allow packets to reach the peer in time.
-    pub(crate) fn should_use_at(&self, time: Instant, keepalive_timeout: Duration) -> bool {
+    pub(crate) fn should_use_at(&self, time: Timestamp, keepalive_timeout: Duration) -> bool {
         time + keepalive_timeout <= self.established_at + REJECT_AFTER_TIME
     }
 
@@ -275,7 +275,7 @@ impl Sessions {
     pub(crate) fn sending_session(
         &mut self,
         keepalive_timeout: Duration,
-        now: Instant,
+        now: Timestamp,
     ) -> Option<&mut Session> {
         let session = self.get_mut(self.current?)?;
 
@@ -332,7 +332,7 @@ impl Sessions {
     /// Discards every session past [`REJECT_AFTER_TIME`].
     ///
     /// Returns the current session if it was among them.
-    pub(crate) fn expire(&mut self, now: Instant) -> Option<Session> {
+    pub(crate) fn expire(&mut self, now: Timestamp) -> Option<Session> {
         let mut expired_current = None;
 
         for maybe_session in self.slots.iter_mut() {
@@ -363,7 +363,7 @@ impl Sessions {
     }
 
     /// Returns the earliest session expiry deadline.
-    pub(crate) fn next_expiry(&self) -> Option<Instant> {
+    pub(crate) fn next_expiry(&self) -> Option<Timestamp> {
         self.slots.iter().flatten().map(Session::expires_at).min()
     }
 
@@ -907,7 +907,7 @@ mod tests {
             &[0; 32],
             &[0; 32],
             Role::Initiator,
-            Instant::now(),
+            Timestamp::UNIX_EPOCH,
         )
     }
 }

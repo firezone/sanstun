@@ -6,12 +6,12 @@
 use std::collections::VecDeque;
 use std::net::SocketAddr;
 use std::num::NonZeroUsize;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use sanstun::Error;
 use sanstun::{
     Committed, DataMessage, DecryptedBatch, PendingDecapsulate, PendingEncapsulate,
-    ReceivedMessage, TransportData, Tunnel, TunnelConfig,
+    ReceivedMessage, Timestamp, TransportData, Tunnel, TunnelConfig,
 };
 use sanstun::{Interface, Received};
 use sanstun::{PresharedKey, PublicKey, StaticSecret};
@@ -212,7 +212,7 @@ struct Node {
     inbox: Vec<Vec<u8>>,
     errors: Vec<Error>,
     expirations: usize,
-    establishments: Vec<(Instant, Instant)>,
+    establishments: Vec<(Timestamp, Timestamp)>,
     drop_outgoing: bool,
 }
 
@@ -268,8 +268,7 @@ impl Builder {
     }
 
     pub fn build(self) -> Sim {
-        let start = Instant::now();
-        let unix = Duration::from_secs(1_700_000_000);
+        let start = Timestamp::constant(1_700_000_000, 0);
 
         let (secret_a, secret_b) = match self.static_keys {
             Some((a, b)) => (
@@ -289,10 +288,10 @@ impl Builder {
         } else {
             HANDSHAKE_RATE_LIMIT
         };
-        let mut interface_a = Interface::new(Zeroizing::new(self.seed_a), start, unix)
+        let mut interface_a = Interface::new(Zeroizing::new(self.seed_a), start)
             .with_static_private(secret_a)
             .with_handshake_limit(HANDSHAKE_RATE_LIMIT);
-        let mut interface_b = Interface::new(Zeroizing::new(self.seed_b), start, unix)
+        let mut interface_b = Interface::new(Zeroizing::new(self.seed_b), start)
             .with_static_private(secret_b)
             .with_handshake_limit(limit_b);
 
@@ -347,8 +346,8 @@ impl Builder {
 
 /// Two connected tunnels, with `A` usually initiating and `B` responding.
 pub struct Sim {
-    start: Instant,
-    pub now: Instant,
+    start: Timestamp,
+    pub now: Timestamp,
     nodes: [Node; 2],
     pub log: Vec<Event>,
 }
@@ -409,7 +408,7 @@ impl Sim {
     }
 
     pub fn elapsed(&self) -> Duration {
-        self.now - self.start
+        Duration::try_from(self.now - self.start).expect("time never goes backwards")
     }
 
     /// Returns whether `peer` has an established session.
@@ -429,7 +428,7 @@ impl Sim {
     }
 
     /// Returns `(started_at, confirmed_at)` of each [`sanstun::Event::Established`] from `peer`.
-    pub fn establishments(&self, peer: Peer) -> &[(Instant, Instant)] {
+    pub fn establishments(&self, peer: Peer) -> &[(Timestamp, Timestamp)] {
         &self.node(peer).establishments
     }
 

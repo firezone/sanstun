@@ -1,3 +1,4 @@
+use crate::Timestamp;
 use crate::errors::Error;
 use crate::handshake::Handshake;
 use crate::index::{Index, TunnelId};
@@ -9,8 +10,7 @@ use crate::ring_buffer::RingBuffer;
 use crate::session::{
     DecapsulateBatch, DecryptedBatch, EncapsulateBatch, Plaintext, Role, Sessions,
 };
-use crate::tai64n::TimeStamper;
-use crate::timers::{MAX_JITTER, TimerName, Timers};
+use crate::timers::{MAX_JITTER, TimerName, Timers, elapsed};
 
 use crate::rng::ForwardSecureRng;
 use rand::{CryptoRng, RngExt};
@@ -18,7 +18,6 @@ use rand::{CryptoRng, RngExt};
 use alloc::sync::Arc;
 use core::iter;
 use core::time::Duration;
-use std::time::Instant;
 
 /// An action for the caller, returned by [`Tunnel::poll_event`].
 #[derive(Debug)]
@@ -36,9 +35,9 @@ pub enum Event {
         /// For the initiator, when it sent its first handshake initiation, so the duration
         /// includes retries. For the responder, when it accepted the initiation that created the
         /// session.
-        started_at: Instant,
+        started_at: Timestamp,
         /// When the session was confirmed.
-        confirmed_at: Instant,
+        confirmed_at: Timestamp,
     },
     /// The connection expired and all session state was dropped.
     ///
@@ -150,7 +149,7 @@ pub struct Tunnel {
     timers: Timers,
     rng: ForwardSecureRng,
     events: RingBuffer<Event, 16>,
-    first_initiation_at: Option<Instant>,
+    first_initiation_at: Option<Timestamp>,
     established: bool,
 
     /// Reserves this tunnel's index in its [`Interface`](crate::Interface) while the tunnel is alive.
@@ -189,8 +188,7 @@ impl Tunnel {
         index_lease: Arc<()>,
         peer_lease: Arc<()>,
         rng: &mut impl CryptoRng,
-        now: Instant,
-        stamper: TimeStamper,
+        now: Timestamp,
     ) -> Result<Self, Error> {
         let static_public = PublicKey::from(&static_private);
         let handshake = Handshake::new(
@@ -198,7 +196,6 @@ impl Tunnel {
             static_public,
             peer_static_public,
             config.preshared_key,
-            stamper,
         )?;
 
         Ok(Tunnel {
@@ -259,7 +256,7 @@ impl Tunnel {
     ///
     /// The batch borrows the tunnel until [`EncapsulateBatch::finish`] reserves its counters,
     /// so the counters of one batch are consecutive.
-    pub fn begin_encapsulate(&mut self, now: Instant) -> Result<EncapsulateBatch<'_>, Error> {
+    pub fn begin_encapsulate(&mut self, now: Timestamp) -> Result<EncapsulateBatch<'_>, Error> {
         self.ensure_not_expired()?;
 
         let session = self
@@ -273,7 +270,7 @@ impl Tunnel {
     }
 
     /// Encrypts a keepalive using the current sending session.
-    fn encrypt_keepalive(&mut self, now: Instant) -> Result<Datagram, Error> {
+    fn encrypt_keepalive(&mut self, now: Timestamp) -> Result<Datagram, Error> {
         let mut message = [0u8; DATA_OVERHEAD_SZ];
         self.sessions
             .sending_session(self.timers.keepalive_timeout, now)
@@ -293,7 +290,7 @@ impl Tunnel {
     pub fn commit_decapsulate<B>(
         &mut self,
         batch: DecryptedBatch<B>,
-        now: Instant,
+        now: Timestamp,
     ) -> Result<CommittedBatch<B>, Error> {
         self.ensure_not_expired()?;
 
@@ -347,7 +344,7 @@ impl Tunnel {
     pub fn handle_handshake_initiation(
         &mut self,
         p: HandshakeInitiation,
-        now: Instant,
+        now: Timestamp,
     ) -> Result<Datagram, Error> {
         self.ensure_not_expired()?;
 
@@ -377,7 +374,7 @@ impl Tunnel {
     pub fn handle_handshake_response(
         &mut self,
         p: HandshakeResponse,
-        now: Instant,
+        now: Timestamp,
     ) -> Result<Datagram, Error> {
         self.ensure_not_expired()?;
 
@@ -402,7 +399,7 @@ impl Tunnel {
         self.encrypt_keepalive(now)
     }
 
-    fn confirm_first_session(&mut self, started_at: Instant, now: Instant) {
+    fn confirm_first_session(&mut self, started_at: Timestamp, now: Timestamp) {
         if self.established {
             return;
         }
@@ -415,7 +412,7 @@ impl Tunnel {
     }
 
     /// Stores the cookie from a reply to this tunnel's handshake initiation.
-    pub fn handle_cookie_reply(&mut self, p: CookieReply, now: Instant) -> Result<(), Error> {
+    pub fn handle_cookie_reply(&mut self, p: CookieReply, now: Timestamp) -> Result<(), Error> {
         self.ensure_not_expired()?;
 
         let local_idx = Index::from_peer(p.receiver_idx);
@@ -438,7 +435,7 @@ impl Tunnel {
     pub fn begin_decapsulate(
         &self,
         packet: TransportData,
-        now: Instant,
+        now: Timestamp,
     ) -> Result<DecapsulateBatch<'_>, Error> {
         self.ensure_not_expired()?;
 
@@ -460,7 +457,7 @@ impl Tunnel {
     ///
     /// Returns `None` if a handshake is already in progress or the tunnel
     /// has [expired](Tunnel::is_expired).
-    pub fn initiate_handshake(&mut self, now: Instant) -> Option<Datagram> {
+    pub fn initiate_handshake(&mut self, now: Timestamp) -> Option<Datagram> {
         if self.handshake.is_in_progress() {
             return None;
         }
@@ -471,7 +468,7 @@ impl Tunnel {
     /// Starts a new handshake with the peer, replacing one that is in progress.
     ///
     /// Returns `None` once the tunnel has [expired](Tunnel::is_expired).
-    pub fn restart_handshake(&mut self, now: Instant) -> Option<Datagram> {
+    pub fn restart_handshake(&mut self, now: Timestamp) -> Option<Datagram> {
         if self.is_expired() {
             return None;
         }
@@ -495,7 +492,7 @@ impl Tunnel {
     }
 
     /// Drops all sessions and resets the timers to `now`.
-    fn clear_all(&mut self, now: Instant) {
+    fn clear_all(&mut self, now: Timestamp) {
         self.sessions.clear();
         self.timers.clear(now);
     }
@@ -503,14 +500,14 @@ impl Tunnel {
     /// Returns the retry deadline and local index of the in-flight handshake initiation.
     ///
     /// Returns `None` if no initiation is awaiting a response.
-    fn handshake_rekey_timeout(&self) -> Option<(Instant, Index)> {
+    fn handshake_rekey_timeout(&self) -> Option<(Timestamp, Index)> {
         let (time_sent, local_index) = self.handshake.in_flight_initiation()?;
 
         Some((self.timers.rekey_timeout(time_sent), local_index))
     }
 
     /// Advances timers to `now` and queues due events for [`Tunnel::poll_event`].
-    pub fn handle_timeout(&mut self, now: Instant) {
+    pub fn handle_timeout(&mut self, now: Timestamp) {
         if self.is_expired() {
             return;
         }
@@ -527,9 +524,8 @@ impl Tunnel {
 
         if let Some(scheduled_handshake_at) = self.timers.scheduled_handshake() {
             debug_assert!(
-                scheduled_handshake_at
-                    .checked_duration_since(now)
-                    .is_some_and(|remaining| remaining <= MAX_JITTER),
+                Duration::try_from(scheduled_handshake_at.duration_since(now))
+                    .is_ok_and(|remaining| remaining <= MAX_JITTER),
                 "the scheduled handshake must be within the jitter interval"
             );
 
@@ -676,7 +672,7 @@ impl Tunnel {
     /// unnecessary, though early calls are safe. While events are queued, the deadline has
     /// already passed, so that a caller draining [`Tunnel::poll_event`] after each timeout
     /// handles them. Returns `None` once the tunnel has [expired](Tunnel::is_expired).
-    pub fn poll_timeout(&self) -> Option<Instant> {
+    pub fn poll_timeout(&self) -> Option<Timestamp> {
         if self.is_expired() {
             return None;
         }
@@ -693,7 +689,7 @@ impl Tunnel {
         Some(next.max(last_update))
     }
 
-    fn next_deadline(&self) -> Option<Instant> {
+    fn next_deadline(&self) -> Option<Timestamp> {
         // Match `handle_timeout`'s priority for scheduled handshakes.
         if let Some(scheduled_handshake) = self.timers.scheduled_handshake() {
             return Some(scheduled_handshake);
@@ -727,7 +723,7 @@ impl Tunnel {
     }
 
     /// Returns when the current session reached `REKEY_AFTER_MESSAGES` sent messages.
-    fn rekey_after_messages(&self) -> Option<Instant> {
+    fn rekey_after_messages(&self) -> Option<Timestamp> {
         self.sessions
             .current()
             .filter(|s| s.rekey_after_messages_reached())?;
@@ -735,25 +731,25 @@ impl Tunnel {
         Some(self.timers[TimerName::TimeLastPacketSent])
     }
 
-    fn rekey_after_time_on_send(&self) -> Option<Instant> {
+    fn rekey_after_time_on_send(&self) -> Option<Timestamp> {
         self.sessions.current()?.rekey_after_time_on_send()
     }
 
-    fn reject_after_time_on_receive(&self) -> Option<Instant> {
+    fn reject_after_time_on_receive(&self) -> Option<Timestamp> {
         self.sessions
             .current()?
             .reject_after_time_on_receive(self.timers.keepalive_timeout, self.timers.rekey_timeout)
     }
 
-    fn expire(&mut self, now: Instant) {
+    fn expire(&mut self, now: Timestamp) {
         self.handshake.set_expired();
         self.clear_all(now);
         self.events.push_back(Event::ConnectionExpired);
     }
 
-    pub fn time_since_last_handshake(&self, now: Instant) -> Option<Duration> {
+    pub fn time_since_last_handshake(&self, now: Timestamp) -> Option<Duration> {
         let current = self.sessions.current()?;
 
-        Some(now.duration_since(current.established_at()))
+        Some(elapsed(current.established_at(), now))
     }
 }
