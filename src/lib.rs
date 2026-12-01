@@ -8,18 +8,16 @@
 //!
 //! ```
 //! use std::num::NonZeroUsize;
-//! use std::time::{Instant, SystemTime, UNIX_EPOCH};
 //!
-//! use sanstun::{Committed, Interface, Received, ReceivedMessage, TunnelConfig};
+//! use sanstun::{Committed, Interface, Received, ReceivedMessage, Timestamp, TunnelConfig};
 //! use zeroize::Zeroizing;
 //!
-//! let now = Instant::now();
-//! let unix = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+//! let now = Timestamp::now();
 //! let alice_addr = "192.0.2.1:51820".parse().unwrap();
 //! let bob_addr = "192.0.2.2:51820".parse().unwrap();
 //!
-//! let mut alice = Interface::new(Zeroizing::new(rand::random()), now, unix);
-//! let mut bob = Interface::new(Zeroizing::new(rand::random()), now, unix);
+//! let mut alice = Interface::new(Zeroizing::new(rand::random()), now);
+//! let mut bob = Interface::new(Zeroizing::new(rand::random()), now);
 //! let mut alice_to_bob = alice.new_tunnel(bob.static_public(), TunnelConfig::default(), now)?;
 //! let mut bob_to_alice = bob.new_tunnel(alice.static_public(), TunnelConfig::default(), now)?;
 //!
@@ -86,8 +84,8 @@
 //!   padding before forwarding them. Data messages are zero-padded to a multiple of 16 bytes.
 //! - **Errors:** handle [`Error`] locally. Never send errors to peers; they can reveal internal
 //!   state such as the replay window.
-//! - **Time:** use a monotonic clock for `now`. The Unix time passed to [`Interface::new`] must
-//!   not go backwards across restarts, or peers may reject handshake initiations as replays.
+//! - **Time:** pass the current Unix time as `now`. It must not go backwards, including across
+//!   restarts, or timers misfire and peers may reject handshake initiations as replays.
 
 extern crate alloc;
 
@@ -115,6 +113,7 @@ mod tunnel;
 pub use errors::Error;
 pub use index::TunnelId;
 pub use interface::{Interface, Received};
+pub use jiff::{SignedDuration, Timestamp};
 pub use keys::{PresharedKey, PublicKey, StaticSecret};
 pub use message::{
     CookieReply, DataMessage, Datagram, HandshakeInitiation, HandshakeResponse, ReceivedMessage,

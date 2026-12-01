@@ -4,7 +4,7 @@ use crate::harness::{
     KEEPALIVE_SIZE, KEEPALIVE_TIMEOUT, Kind, MAX_JITTER, Outcome as _, Peer::A, Peer::B,
     REJECT_AFTER_TIME, REKEY_AFTER_TIME, REKEY_TIMEOUT, Sim, classify, ipv4_packet, secs,
 };
-use sanstun::{Error, Event, ReceivedMessage};
+use sanstun::{Error, Event, ReceivedMessage, SignedDuration};
 use std::time::Duration;
 
 /// Timer-driven handshakes use up to 333ms of jitter, exposed through `poll_timeout`.
@@ -118,7 +118,7 @@ fn identical_seeds_produce_identical_schedules() {
 
 #[test]
 fn different_seeds_produce_different_jitter() {
-    fn first_jitter(seed: u8) -> Duration {
+    fn first_jitter(seed: u8) -> SignedDuration {
         let mut sim = Sim::builder().seeds([seed; 32], [99; 32]).build();
         let _init = sim.initiate_handshake(A);
 

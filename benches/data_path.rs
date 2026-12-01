@@ -8,17 +8,17 @@ use std::cell::RefCell;
 use std::hint::black_box;
 use std::net::SocketAddr;
 use std::num::NonZeroUsize;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use criterion::{BatchSize, Criterion};
-use sanstun::{Interface, Received, ReceivedMessage, Tunnel, TunnelConfig};
+use sanstun::{Interface, Received, ReceivedMessage, Timestamp, Tunnel, TunnelConfig};
 use zeroize::Zeroizing;
 
 const PACKET_SIZES: [usize; 2] = [64, 1280];
 
 fn bench_data_path(c: &mut Criterion) {
     // Freeze time so the sessions stay usable throughout the benchmark.
-    let now = Instant::now();
+    let now = Timestamp::UNIX_EPOCH;
     let addr = "10.0.0.1:51820".parse().unwrap();
 
     for size in PACKET_SIZES {
@@ -112,7 +112,7 @@ fn bench_data_path(c: &mut Criterion) {
     }
 }
 
-fn data_message(tunnel: &mut Tunnel, payload: &[u8], now: Instant) -> Vec<u8> {
+fn data_message(tunnel: &mut Tunnel, payload: &[u8], now: Timestamp) -> Vec<u8> {
     let mut message = vec![0; payload.len() + 64];
     let len = encrypt(begin_encapsulate(tunnel, now), payload, &mut message);
     message.truncate(len);
@@ -120,7 +120,7 @@ fn data_message(tunnel: &mut Tunnel, payload: &[u8], now: Instant) -> Vec<u8> {
     message
 }
 
-fn begin_encapsulate(tunnel: &mut Tunnel, now: Instant) -> sanstun::PendingEncapsulate {
+fn begin_encapsulate(tunnel: &mut Tunnel, now: Timestamp) -> sanstun::PendingEncapsulate {
     tunnel
         .begin_encapsulate(now)
         .unwrap()
@@ -143,7 +143,7 @@ fn begin_decapsulate(
     tunnel: &mut Tunnel,
     addr: SocketAddr,
     message: &[u8],
-    now: Instant,
+    now: Timestamp,
 ) -> sanstun::PendingDecapsulate {
     let Received::Message(ReceivedMessage::TransportData(message)) =
         interface.receive(addr, message, now).unwrap()
@@ -155,10 +155,9 @@ fn begin_decapsulate(
 }
 
 /// Establishes two tunnels and returns the initiator, the responder's interface and the responder.
-fn established_tunnels(addr: SocketAddr, now: Instant) -> (Tunnel, Interface, Tunnel) {
-    let unix = Duration::from_secs(1_700_000_000);
-    let mut interface_a = Interface::new(Zeroizing::new(rand::random()), now, unix);
-    let mut interface_b = Interface::new(Zeroizing::new(rand::random()), now, unix);
+fn established_tunnels(addr: SocketAddr, now: Timestamp) -> (Tunnel, Interface, Tunnel) {
+    let mut interface_a = Interface::new(Zeroizing::new(rand::random()), now);
+    let mut interface_b = Interface::new(Zeroizing::new(rand::random()), now);
     let mut a = interface_a
         .new_tunnel(interface_b.static_public(), TunnelConfig::default(), now)
         .unwrap();

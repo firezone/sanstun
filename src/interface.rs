@@ -7,14 +7,13 @@ use crate::message::{
     ReplayCheck, TransportData,
 };
 use crate::ratelimiter::RateLimiter;
-use crate::tai64n::{Tai64N, TimeStamper};
-use crate::{Datagram, Error, PublicKey, StaticSecret, Tunnel, TunnelConfig};
+use crate::tai64n::Tai64N;
+use crate::{Datagram, Error, PublicKey, StaticSecret, Timestamp, Tunnel, TunnelConfig};
 
 use alloc::collections::BTreeMap;
 use alloc::sync::{Arc, Weak};
 use core::net::{IpAddr, SocketAddr};
-use core::time::Duration;
-use std::time::Instant;
+use jiff::SignedDuration;
 
 use crate::rng::ForwardSecureRng;
 use rand::RngExt;
@@ -22,7 +21,7 @@ use subtle::ConstantTimeEq as _;
 use zeroize::Zeroizing;
 
 /// How long a cookie secret is used before it is replaced.
-const COOKIE_SECRET_MAX_AGE: Duration = Duration::from_secs(120);
+const COOKIE_SECRET_MAX_AGE: SignedDuration = SignedDuration::from_secs(120);
 const COOKIE_SIZE: usize = 16;
 
 const COOKIE_NONCE_SIZE: usize = 24;
@@ -45,12 +44,11 @@ pub struct Interface {
     static_public: PublicKey,
 
     cookie_secret: Zeroizing<[u8; 32]>,
-    cookie_secret_created_at: Instant,
+    cookie_secret_created_at: Timestamp,
     mac1_key: [u8; 32],
     cookie_key: [u8; 32],
 
     rng: ForwardSecureRng,
-    stamper: TimeStamper,
     indices: TunnelIndices,
     rate_limiter: RateLimiter,
     /// The latest accepted handshake timestamp of each peer, with a handle that is alive while
@@ -64,9 +62,7 @@ impl Interface {
     /// All keys and random values derive from `seed`. Use fresh operating-system entropy for
     /// each instance, for example from `getrandom::fill`. Reusing a seed repeats keys and nonces
     /// and is only safe in tests.
-    ///
-    /// `unix` is the time since the Unix epoch at `now`, used to timestamp handshake initiations.
-    pub fn new(seed: Zeroizing<[u8; 32]>, now: Instant, unix: Duration) -> Self {
+    pub fn new(seed: Zeroizing<[u8; 32]>, now: Timestamp) -> Self {
         let mut rng = ForwardSecureRng::from_seed(seed);
         let mut static_private = Zeroizing::new([0; 32]);
         rng.fill(&mut static_private[..]);
@@ -84,7 +80,6 @@ impl Interface {
             rng,
             mac1_key: b2s_hash(LABEL_MAC1, static_public.as_bytes()),
             cookie_key: b2s_hash(LABEL_COOKIE, static_public.as_bytes()),
-            stamper: TimeStamper::new(now, unix),
             indices,
             rate_limiter: RateLimiter::new(now),
             last_handshake_timestamps: BTreeMap::new(),
@@ -141,7 +136,7 @@ impl Interface {
         &mut self,
         peer_static_public: PublicKey,
         config: TunnelConfig,
-        now: Instant,
+        now: Timestamp,
     ) -> Result<Tunnel, Error> {
         let (index, index_lease) = self.indices.next();
         let (last_timestamp, peer_lease) =
@@ -160,7 +155,6 @@ impl Interface {
             peer_lease,
             &mut self.rng,
             now,
-            self.stamper.clone(),
         )?;
 
         self.last_handshake_timestamps
@@ -193,7 +187,7 @@ impl Interface {
         &mut self,
         src_addr: SocketAddr,
         datagram: &[u8],
-        now: Instant,
+        now: Timestamp,
     ) -> Result<Received, Error> {
         if datagram.len() < 4 {
             return Err(Error::InvalidPacket);
@@ -272,7 +266,7 @@ impl Interface {
         src_addr: SocketAddr,
         sender_idx: u32,
         message: &[u8],
-        now: Instant,
+        now: Timestamp,
     ) -> Result<Option<Datagram>, Error> {
         let Macs { msg, mac1, mac2 } = Macs::new(message);
 
@@ -304,7 +298,7 @@ impl Interface {
     /// Derives the cookie for `addr` using the rotating cookie secret.
     ///
     /// The address family is included so IPv4 and IPv6 encodings cannot collide.
-    fn current_cookie(&mut self, addr: SocketAddr, now: Instant) -> Cookie {
+    fn current_cookie(&mut self, addr: SocketAddr, now: Timestamp) -> Cookie {
         let mut addr_bytes = [0u8; 19];
         let len = match addr.ip() {
             IpAddr::V4(ip) => {
@@ -324,7 +318,7 @@ impl Interface {
     }
 
     /// Returns the cookie secret, replacing it once it reaches `COOKIE_SECRET_MAX_AGE`.
-    fn cookie_secret(&mut self, now: Instant) -> &[u8; 32] {
+    fn cookie_secret(&mut self, now: Timestamp) -> &[u8; 32] {
         if now.duration_since(self.cookie_secret_created_at) >= COOKIE_SECRET_MAX_AGE {
             self.rng.fill(&mut self.cookie_secret[..]);
             self.cookie_secret_created_at = now;
@@ -388,7 +382,7 @@ mod tests {
 
     #[test]
     fn cookies_differ_across_address_families() {
-        let now = Instant::now();
+        let now = Timestamp::UNIX_EPOCH;
         let mut interface = under_load(now);
 
         let v4 = interface.current_cookie("1.2.3.4:51820".parse().unwrap(), now);
@@ -399,7 +393,7 @@ mod tests {
 
     #[test]
     fn cookies_differ_across_ports() {
-        let now = Instant::now();
+        let now = Timestamp::UNIX_EPOCH;
         let mut interface = under_load(now);
 
         let first = interface.current_cookie("1.2.3.4:51820".parse().unwrap(), now);
@@ -410,7 +404,7 @@ mod tests {
 
     #[test]
     fn cookie_secret_rotates_every_120_seconds() {
-        let start = Instant::now();
+        let start = Timestamp::UNIX_EPOCH;
         let mut interface = under_load(start);
         let addr = "1.2.3.4:51820".parse().unwrap();
 
@@ -428,7 +422,7 @@ mod tests {
 
     #[test]
     fn mac2_from_the_previous_cookie_secret_is_rejected() {
-        let start = Instant::now();
+        let start = Timestamp::UNIX_EPOCH;
         let mut interface = under_load(start);
         let addr = "1.2.3.4:51820".parse().unwrap();
         let cookie = interface.current_cookie(addr, start);
@@ -443,9 +437,9 @@ mod tests {
 
     #[test]
     fn initiations_from_unknown_peers_leave_no_state() {
-        let now = Instant::now();
-        let mut initiator = Interface::new(Zeroizing::new([1; 32]), now, Duration::ZERO);
-        let mut responder = Interface::new(Zeroizing::new([2; 32]), now, Duration::ZERO);
+        let now = Timestamp::UNIX_EPOCH;
+        let mut initiator = Interface::new(Zeroizing::new([1; 32]), now);
+        let mut responder = Interface::new(Zeroizing::new([2; 32]), now);
         let mut tunnel = initiator
             .new_tunnel(responder.static_public(), TunnelConfig::default(), now)
             .unwrap();
@@ -460,8 +454,8 @@ mod tests {
         assert!(responder.last_handshake_timestamps.is_empty());
     }
 
-    fn under_load(now: Instant) -> Interface {
-        Interface::new(Zeroizing::new([2; 32]), now, Duration::ZERO).with_handshake_limit(0)
+    fn under_load(now: Timestamp) -> Interface {
+        Interface::new(Zeroizing::new([2; 32]), now).with_handshake_limit(0)
     }
 
     /// Builds a handshake initiation with valid `mac1` and `mac2` computed using `cookie`.
@@ -479,7 +473,7 @@ mod tests {
         init
     }
 
-    fn secs(n: u64) -> Duration {
-        Duration::from_secs(n)
+    fn secs(n: i64) -> SignedDuration {
+        SignedDuration::from_secs(n)
     }
 }

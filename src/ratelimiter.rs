@@ -1,19 +1,19 @@
+use crate::Timestamp;
 use alloc::collections::BTreeMap;
 use core::net::{IpAddr, Ipv4Addr};
-use core::time::Duration;
-use std::time::Instant;
+use jiff::SignedDuration;
 
 const DEFAULT_HANDSHAKE_LIMIT: u64 = 100;
 
-const PACKETS_PER_SECOND: u32 = 20;
-const PACKETS_BURSTABLE: u32 = 5;
-const PACKET_COST: Duration = Duration::from_nanos(1_000_000_000 / PACKETS_PER_SECOND as u64);
-const TOKEN_MAX: Duration = PACKET_COST.saturating_mul(PACKETS_BURSTABLE);
+const PACKETS_PER_SECOND: i64 = 20;
+const PACKETS_BURSTABLE: i32 = 5;
+const PACKET_COST: SignedDuration = SignedDuration::from_nanos(1_000_000_000 / PACKETS_PER_SECOND);
+const TOKEN_MAX: SignedDuration = PACKET_COST.saturating_mul(PACKETS_BURSTABLE);
 
 /// How long an idle source keeps its bucket.
 ///
 /// The bucket must be full by then so removal does not change the source's budget.
-const IDLE_TIMEOUT: Duration = Duration::from_secs(1);
+const IDLE_TIMEOUT: SignedDuration = SignedDuration::from_secs(1);
 const _: () = assert!(IDLE_TIMEOUT.as_nanos() >= TOKEN_MAX.as_nanos());
 
 /// How many sources the limiter tracks unless configured otherwise.
@@ -26,15 +26,15 @@ pub(crate) struct RateLimiter {
     limit: u64,
     /// Messages counted since `window_start`.
     count: u64,
-    window_start: Instant,
+    window_start: Timestamp,
     buckets: BTreeMap<Source, Bucket>,
     /// New sources are refused while this many are tracked.
     max_sources: usize,
-    last_gc: Instant,
+    last_gc: Timestamp,
 }
 
 impl RateLimiter {
-    pub(crate) fn new(now: Instant) -> Self {
+    pub(crate) fn new(now: Timestamp) -> Self {
         Self {
             limit: DEFAULT_HANDSHAKE_LIMIT,
             count: 0,
@@ -54,8 +54,8 @@ impl RateLimiter {
     }
 
     /// Counts a handshake message and returns whether it exceeds this second's limit.
-    pub(crate) fn is_under_load(&mut self, now: Instant) -> bool {
-        if now.duration_since(self.window_start) >= Duration::from_secs(1) {
+    pub(crate) fn is_under_load(&mut self, now: Timestamp) -> bool {
+        if now.duration_since(self.window_start) >= SignedDuration::from_secs(1) {
             self.count = 0;
             self.window_start = now;
         }
@@ -69,7 +69,7 @@ impl RateLimiter {
     /// Consumes one token for `addr`, returning whether the packet is allowed.
     ///
     /// Packets from new sources are refused while the table is full.
-    pub(crate) fn allow(&mut self, addr: IpAddr, now: Instant) -> bool {
+    pub(crate) fn allow(&mut self, addr: IpAddr, now: Timestamp) -> bool {
         self.gc(now);
 
         let source = Source::from(addr);
@@ -94,7 +94,7 @@ impl RateLimiter {
     }
 
     /// Removes idle buckets, at most once per `IDLE_TIMEOUT`.
-    fn gc(&mut self, now: Instant) {
+    fn gc(&mut self, now: Timestamp) {
         if now.duration_since(self.last_gc) < IDLE_TIMEOUT {
             return;
         }
@@ -123,13 +123,15 @@ impl From<IpAddr> for Source {
 }
 
 struct Bucket {
-    tokens: Duration,
-    last_seen: Instant,
+    tokens: SignedDuration,
+    last_seen: Timestamp,
 }
 
 impl Bucket {
-    fn take(&mut self, now: Instant) -> bool {
-        self.tokens = (self.tokens + now.duration_since(self.last_seen)).min(TOKEN_MAX);
+    fn take(&mut self, now: Timestamp) -> bool {
+        // A clock that went backwards refills nothing rather than draining the bucket.
+        let refill = now.duration_since(self.last_seen).max(SignedDuration::ZERO);
+        self.tokens = (self.tokens + refill).min(TOKEN_MAX);
         self.last_seen = now;
 
         if self.tokens < PACKET_COST {
@@ -147,7 +149,7 @@ mod tests {
 
     #[test]
     fn full_table_refuses_new_sources_until_idle_ones_are_dropped() {
-        let start = Instant::now();
+        let start = Timestamp::UNIX_EPOCH;
         let mut limiter = RateLimiter::new(start);
         for i in 0..DEFAULT_MAX_SOURCES as u32 {
             assert!(limiter.allow(Ipv4Addr::from_bits(i).into(), start));
@@ -164,7 +166,7 @@ mod tests {
 
     #[test]
     fn ipv4_mapped_ipv6_sources_are_limited_per_ipv4_address() {
-        let now = Instant::now();
+        let now = Timestamp::UNIX_EPOCH;
         let mut limiter = RateLimiter::new(now);
         let mapped = |ip: Ipv4Addr| IpAddr::V6(ip.to_ipv6_mapped());
 

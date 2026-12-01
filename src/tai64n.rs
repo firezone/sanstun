@@ -1,7 +1,7 @@
+use crate::Timestamp;
 use core::convert::TryInto;
 use core::fmt::{self, Debug};
 use core::time::Duration;
-use std::time::Instant;
 
 /// A 12-byte [TAI64N](https://cr.yp.to/libtai/tai64.html) timestamp.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -10,32 +10,22 @@ pub(crate) struct Tai64N {
     nano: u32,
 }
 
-#[derive(Debug, Clone)]
-pub(crate) struct TimeStamper {
-    unix: Duration,
-    created_at: Instant,
-}
-
-impl TimeStamper {
-    pub(crate) fn new(now: Instant, unix: Duration) -> TimeStamper {
-        TimeStamper {
-            unix,
-            created_at: now,
-        }
-    }
-
-    /// Generates a timestamp for `now`.
-    pub(crate) fn stamp(&self, now: Instant) -> [u8; 12] {
-        let mut ext_stamp = [0u8; 12];
-        let stamp = now.duration_since(self.created_at) + self.unix;
-        ext_stamp[0..8].copy_from_slice(&(stamp.as_secs() + Tai64N::BASE).to_be_bytes());
-        ext_stamp[8..12].copy_from_slice(&stamp.subsec_nanos().to_be_bytes());
-        ext_stamp
-    }
-}
-
 impl Tai64N {
     const BASE: u64 = (1u64 << 62) + 37;
+
+    /// Encodes `now` as the 12 bytes of a TAI64N timestamp.
+    pub(crate) fn stamp(now: Timestamp) -> [u8; 12] {
+        let (secs, nano) = match now.subsec_nanosecond() {
+            // Before 1970, jiff's fraction is negative; borrow a second to make it positive.
+            nano if nano < 0 => (now.as_second().saturating_sub(1), nano + 1_000_000_000),
+            nano => (now.as_second(), nano),
+        };
+
+        let mut stamp = [0u8; 12];
+        stamp[0..8].copy_from_slice(&Self::BASE.saturating_add_signed(secs).to_be_bytes());
+        stamp[8..12].copy_from_slice(&nano.unsigned_abs().to_be_bytes());
+        stamp
+    }
 
     /// Returns a timestamp with all bytes set to zero.
     pub(crate) fn zero() -> Tai64N {

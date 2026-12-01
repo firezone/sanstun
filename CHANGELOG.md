@@ -9,6 +9,8 @@ Releases follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **Breaking:** Data messages are encrypted, decrypted and committed in batches, which sets up the session and AEAD key once per batch instead of once per message. [#129](https://github.com/firezone/sanstun/pull/129)
 - **Breaking:** A tunnel rejects handshake initiations received before it was created with the new `Error::InitiationPredatesTunnel`, because the replay check could not run for them. [#152](https://github.com/firezone/sanstun/pull/152)
+- **Breaking:** Every `now` parameter is now a full UNIX timestamp in the form of `jiff::Timestamp`.
+  This simplifies many internals and allows `Interface::new` to no longer require a separate `unix` timestamp. [#171](https://github.com/firezone/sanstun/pull/171)
 - The minimum supported Rust version is now 1.91.
 
 ### Added

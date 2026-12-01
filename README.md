@@ -58,7 +58,10 @@ With great power comes great responsibility.
 
 ### Time
 
-The time passed in needs to be monotonically increasing, otherwise other peers might reject handshakes as replays.
+`sanstun` does not read a clock.
+Time is passed as `sanstun::Timestamp`, a re-export of [`jiff::Timestamp`](https://docs.rs/jiff/latest/jiff/struct.Timestamp.html): the current Unix time.
+
+The time passed in needs to be monotonically increasing, including across restarts, otherwise other peers might reject handshakes as replays.
 
 ## Security
 
