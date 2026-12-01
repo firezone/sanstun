@@ -1,6 +1,5 @@
 use super::index::Index;
 use super::timers::COOKIE_EXPIRATION_TIME;
-use crate::Timestamp;
 use crate::crypto::{
     SharedKey, aead_chacha20_open, aead_chacha20_seal, b2s_hash, b2s_hmac, b2s_hmac2,
     b2s_keyed_mac_16, dh, xaead_open,
@@ -13,6 +12,7 @@ use crate::message::{
 };
 use crate::session::{Role, Session};
 use crate::tai64n::Tai64N;
+use crate::time::Timestamp;
 use alloc::boxed::Box;
 use core::fmt::Debug;
 use rand::CryptoRng;
@@ -499,7 +499,7 @@ impl Handshake {
         // key = HMAC(temp, initiator.chaining_key || 0x2)
         let key = b2s_hmac2(&temp, &chaining_key, &[0x02]);
         // msg.encrypted_timestamp = AEAD(key, 0, TAI64N(), initiator.hash)
-        let timestamp = Tai64N::stamp(now);
+        let timestamp = Tai64N::stamp(now.into());
         aead_chacha20_seal(encrypted_timestamp, &key, 0, &timestamp, &hash);
         // initiator.hash = HASH(initiator.hash || msg.encrypted_timestamp)
         hash = b2s_hash(&hash, encrypted_timestamp);

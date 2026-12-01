@@ -1,6 +1,6 @@
 //! Timers from the [WireGuard protocol](https://www.wireguard.com/papers/wireguard.pdf#page=14).
 
-use crate::Timestamp;
+use crate::time::Timestamp;
 use core::ops::{Index, IndexMut};
 use core::time::Duration;
 use jiff::SignedDuration;

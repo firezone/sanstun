@@ -109,6 +109,7 @@ mod ring_buffer;
 mod rng;
 mod session;
 mod tai64n;
+mod time;
 mod timers;
 mod tunnel;
 
