@@ -13,6 +13,7 @@ use crate::message::{
 };
 use crate::session::{Role, Session};
 use crate::tai64n::Tai64N;
+use alloc::boxed::Box;
 use core::fmt::Debug;
 use rand::CryptoRng;
 use subtle::ConstantTimeEq as _;

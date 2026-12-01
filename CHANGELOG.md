@@ -20,6 +20,8 @@ Releases follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   The default stays at 65,536. [#167](https://github.com/firezone/sanstun/pull/167)
 - The `rust-crypto` feature encrypts data with the pure-Rust `chacha20poly1305` crate instead of `ring`, so depending on sanstun doesn't need a C compiler.
   `ring` stays the default and is used if both are enabled. [#172](https://github.com/firezone/sanstun/pull/172)
+- sanstun builds without the standard library when the new default `std` feature is disabled, and only needs `alloc`.
+  Use `default-features = false, features = ["rust-crypto"]` for bare-metal targets. [#160](https://github.com/firezone/sanstun/pull/160)
 
 ### Fixed
 

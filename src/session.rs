@@ -7,6 +7,7 @@ use crate::crypto::{AeadKey, nonce};
 use crate::errors::Error;
 use crate::message::{AEAD_TAG_SZ, DATA, DATA_HEADER_SZ, DataMessage, TransportData};
 use crate::replay::ReceivingKeyCounterValidator;
+use alloc::vec::Vec;
 use core::num::NonZeroUsize;
 use core::time::Duration;
 use zeroize::Zeroizing;

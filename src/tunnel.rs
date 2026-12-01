@@ -16,6 +16,7 @@ use crate::rng::ForwardSecureRng;
 use rand::{CryptoRng, RngExt};
 
 use alloc::sync::Arc;
+use alloc::vec::Vec;
 use core::iter;
 use core::time::Duration;
 use jiff::SignedDuration;

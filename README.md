@@ -25,6 +25,8 @@ It features a re-designed API and internals that are tuned for maximizing throug
 - `ring` (default): encrypts data with [`ring`](https://crates.io/crates/ring).
 - `rust-crypto`: encrypts data with the pure-Rust [`chacha20poly1305`](https://crates.io/crates/chacha20poly1305) crate instead, so depending on `sanstun` doesn't need a C compiler.
   Disable default features to use it. If both are enabled, `ring` is used.
+- `std` (default): enables the standard library in dependencies, for example `Timestamp::now()`.
+  Disable default features and enable `rust-crypto` to build for targets without the standard library; `sanstun` then only needs `alloc`.
 
 ## Out-of-scope
 
