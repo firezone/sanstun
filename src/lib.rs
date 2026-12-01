@@ -1,3 +1,5 @@
+#![cfg_attr(not(test), no_std)]
+
 //! A sans-IO implementation of the WireGuard protocol.
 //!
 //! # Example

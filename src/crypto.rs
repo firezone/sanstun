@@ -105,7 +105,7 @@ fn aead_chacha20_open_inner(
 ) -> Result<(), Error> {
     let key = AeadKey::new(key);
 
-    let mut inner_buffer = data.to_owned();
+    let mut inner_buffer = data.to_vec();
 
     let plaintext = key.open_in_place(nonce, aad, &mut inner_buffer)?;
 

@@ -41,6 +41,8 @@ jobs:
           - os: windows-latest
           - os: ubuntu-latest
             target: aarch64-linux-android
+          - os: ubuntu-latest
+            target: thumbv7em-none-eabi
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7.0.1
@@ -49,14 +51,18 @@ jobs:
         with:
           key: ${{ matrix.target }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - if: matrix.target
+        run: rustup target add ${{ matrix.target }}
       - if: matrix.target == 'aarch64-linux-android'
         name: Use the Android NDK's C toolchain
         run: |
-          rustup target add aarch64-linux-android
           bin="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
           echo "CC_aarch64_linux_android=$bin/aarch64-linux-android21-clang" >> "$GITHUB_ENV"
           echo "AR_aarch64_linux_android=$bin/llvm-ar" >> "$GITHUB_ENV"
-      - run: cargo clippy --all-targets ${{ matrix.target && format('--target {0}', matrix.target) || '' }}
+      - if: matrix.target != 'thumbv7em-none-eabi'
+        run: cargo clippy --all-targets ${{ matrix.target && format('--target {0}', matrix.target) || '' }}
+      - if: matrix.target == 'thumbv7em-none-eabi'
+        run: cargo clippy --lib --no-default-features --features rust-crypto --target thumbv7em-none-eabi
 
   msrv:
     runs-on: ubuntu-latest
