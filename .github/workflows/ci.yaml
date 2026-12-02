@@ -64,12 +64,40 @@ jobs:
       - if: matrix.target == 'thumbv7em-none-eabi'
         run: cargo clippy --lib --no-default-features --features rust-crypto --target thumbv7em-none-eabi
 
+  code-size:
+    runs-on: ubuntu-latest
+    env:
+      # Bytes of `.text` + `.rodata`. Raise it when growth is intended, lower it when the library
+      # shrinks.
+      LIMIT: 175000
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: rustup toolchain install
+      - run: |
+          rustup target add thumbv7em-none-eabi
+          rustup component add llvm-tools
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          key: thumbv7em-none-eabi
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo build --release --package no-std-example --target thumbv7em-none-eabi
+      - name: Check the no_std example's code size
+        run: |
+          llvm_size="$(rustc --print sysroot)/lib/rustlib/x86_64-unknown-linux-gnu/bin/llvm-size"
+          size=$("$llvm_size" -A target/thumbv7em-none-eabi/release/no-std-example |
+            awk '$1 == ".text" || $1 == ".rodata" { total += $2 } END { print total }')
+          echo "Code size: $size bytes (limit $LIMIT)"
+          if [ "$size" -gt "$LIMIT" ]; then
+            echo "::error title=Code size::The no_std example is $size bytes, over the limit of $LIMIT."
+            exit 1
+          fi
+
   msrv:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
       - id: msrv
-        run: echo "version=$(cargo +stable metadata --no-deps --format-version 1 | jq -r '.packages[0].rust_version')" >> "$GITHUB_OUTPUT"
+        run: echo "version=$(cargo +stable metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "sanstun") | .rust_version')" >> "$GITHUB_OUTPUT"
       - run: rustup toolchain install ${{ steps.msrv.outputs.version }} --profile minimal
       - uses: Swatinem/rust-cache@v2.9.3
         with:

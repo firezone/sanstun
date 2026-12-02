@@ -2,11 +2,11 @@ use super::{
     index::{Index, TunnelId},
     timers::{REJECT_AFTER_MESSAGES, REJECT_AFTER_TIME, REKEY_AFTER_MESSAGES, REKEY_AFTER_TIME},
 };
-use crate::Timestamp;
 use crate::crypto::{AeadKey, nonce};
 use crate::errors::Error;
 use crate::message::{AEAD_TAG_SZ, DATA, DATA_HEADER_SZ, DataMessage, TransportData};
 use crate::replay::ReceivingKeyCounterValidator;
+use crate::time::Timestamp;
 use alloc::vec::Vec;
 use core::num::NonZeroUsize;
 use core::time::Duration;
@@ -908,7 +908,7 @@ mod tests {
             &[0; 32],
             &[0; 32],
             Role::Initiator,
-            Timestamp::UNIX_EPOCH,
+            Timestamp::from(jiff::Timestamp::UNIX_EPOCH),
         )
     }
 }

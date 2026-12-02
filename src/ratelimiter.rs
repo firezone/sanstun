@@ -1,4 +1,4 @@
-use crate::Timestamp;
+use crate::time::Timestamp;
 use alloc::collections::BTreeMap;
 use core::net::{IpAddr, Ipv4Addr};
 use jiff::SignedDuration;
@@ -149,7 +149,7 @@ mod tests {
 
     #[test]
     fn full_table_refuses_new_sources_until_idle_ones_are_dropped() {
-        let start = Timestamp::UNIX_EPOCH;
+        let start = Timestamp::from(jiff::Timestamp::UNIX_EPOCH);
         let mut limiter = RateLimiter::new(start);
         for i in 0..DEFAULT_MAX_SOURCES as u32 {
             assert!(limiter.allow(Ipv4Addr::from_bits(i).into(), start));
@@ -160,13 +160,13 @@ mod tests {
 
         assert!(!limiter.allow(newcomer, start));
         assert!(limiter.allow(known, start));
-        assert!(limiter.allow(newcomer, start + IDLE_TIMEOUT));
+        assert!(limiter.allow(newcomer, start + IDLE_TIMEOUT.unsigned_abs()));
         assert_eq!(limiter.buckets.len(), 1);
     }
 
     #[test]
     fn ipv4_mapped_ipv6_sources_are_limited_per_ipv4_address() {
-        let now = Timestamp::UNIX_EPOCH;
+        let now = Timestamp::from(jiff::Timestamp::UNIX_EPOCH);
         let mut limiter = RateLimiter::new(now);
         let mapped = |ip: Ipv4Addr| IpAddr::V6(ip.to_ipv6_mapped());
 

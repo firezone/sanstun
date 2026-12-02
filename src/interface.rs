@@ -8,7 +8,8 @@ use crate::message::{
 };
 use crate::ratelimiter::RateLimiter;
 use crate::tai64n::Tai64N;
-use crate::{Datagram, Error, PublicKey, StaticSecret, Timestamp, Tunnel, TunnelConfig};
+use crate::time::Timestamp;
+use crate::{Datagram, Error, PublicKey, StaticSecret, Tunnel, TunnelConfig};
 
 use alloc::collections::BTreeMap;
 use alloc::sync::{Arc, Weak};
@@ -62,7 +63,8 @@ impl Interface {
     /// All keys and random values derive from `seed`. Use fresh operating-system entropy for
     /// each instance, for example from `getrandom::fill`. Reusing a seed repeats keys and nonces
     /// and is only safe in tests.
-    pub fn new(seed: Zeroizing<[u8; 32]>, now: Timestamp) -> Self {
+    pub fn new(seed: Zeroizing<[u8; 32]>, now: jiff::Timestamp) -> Self {
+        let now = Timestamp::from(now);
         let mut rng = ForwardSecureRng::from_seed(seed);
         let mut static_private = Zeroizing::new([0; 32]);
         rng.fill(&mut static_private[..]);
@@ -136,8 +138,9 @@ impl Interface {
         &mut self,
         peer_static_public: PublicKey,
         config: TunnelConfig,
-        now: Timestamp,
+        now: jiff::Timestamp,
     ) -> Result<Tunnel, Error> {
+        let now = Timestamp::from(now);
         let (index, index_lease) = self.indices.next();
         let (last_timestamp, peer_lease) =
             match self.last_handshake_timestamps.get(&peer_static_public) {
@@ -187,8 +190,9 @@ impl Interface {
         &mut self,
         src_addr: SocketAddr,
         datagram: &[u8],
-        now: Timestamp,
+        now: jiff::Timestamp,
     ) -> Result<Received, Error> {
+        let now = Timestamp::from(now);
         if datagram.len() < 4 {
             return Err(Error::InvalidPacket);
         }
@@ -382,7 +386,7 @@ mod tests {
 
     #[test]
     fn cookies_differ_across_address_families() {
-        let now = Timestamp::UNIX_EPOCH;
+        let now = Timestamp::from(jiff::Timestamp::UNIX_EPOCH);
         let mut interface = under_load(now);
 
         let v4 = interface.current_cookie("1.2.3.4:51820".parse().unwrap(), now);
@@ -393,7 +397,7 @@ mod tests {
 
     #[test]
     fn cookies_differ_across_ports() {
-        let now = Timestamp::UNIX_EPOCH;
+        let now = Timestamp::from(jiff::Timestamp::UNIX_EPOCH);
         let mut interface = under_load(now);
 
         let first = interface.current_cookie("1.2.3.4:51820".parse().unwrap(), now);
@@ -404,7 +408,7 @@ mod tests {
 
     #[test]
     fn cookie_secret_rotates_every_120_seconds() {
-        let start = Timestamp::UNIX_EPOCH;
+        let start = Timestamp::from(jiff::Timestamp::UNIX_EPOCH);
         let mut interface = under_load(start);
         let addr = "1.2.3.4:51820".parse().unwrap();
 
@@ -422,7 +426,7 @@ mod tests {
 
     #[test]
     fn mac2_from_the_previous_cookie_secret_is_rejected() {
-        let start = Timestamp::UNIX_EPOCH;
+        let start = Timestamp::from(jiff::Timestamp::UNIX_EPOCH);
         let mut interface = under_load(start);
         let addr = "1.2.3.4:51820".parse().unwrap();
         let cookie = interface.current_cookie(addr, start);
@@ -437,7 +441,7 @@ mod tests {
 
     #[test]
     fn initiations_from_unknown_peers_leave_no_state() {
-        let now = Timestamp::UNIX_EPOCH;
+        let now = jiff::Timestamp::UNIX_EPOCH;
         let mut initiator = Interface::new(Zeroizing::new([1; 32]), now);
         let mut responder = Interface::new(Zeroizing::new([2; 32]), now);
         let mut tunnel = initiator
@@ -455,7 +459,7 @@ mod tests {
     }
 
     fn under_load(now: Timestamp) -> Interface {
-        Interface::new(Zeroizing::new([2; 32]), now).with_handshake_limit(0)
+        Interface::new(Zeroizing::new([2; 32]), now.into()).with_handshake_limit(0)
     }
 
     /// Builds a handshake initiation with valid `mac1` and `mac2` computed using `cookie`.
@@ -473,7 +477,7 @@ mod tests {
         init
     }
 
-    fn secs(n: i64) -> SignedDuration {
-        SignedDuration::from_secs(n)
+    fn secs(n: u64) -> core::time::Duration {
+        core::time::Duration::from_secs(n)
     }
 }
