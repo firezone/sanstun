@@ -30,13 +30,18 @@ subtle = { version = "2.6.1", default-features = false }
 zeroize = "1.5.6"
 jiff = { version = "1", default-features = false }
 
-[dev-dependencies]
+[target.'cfg(not(target_os = "none"))'.dev-dependencies]
 ring = "0.17"
 rand = "0.10"
 x25519-dalek = { version = "3.0.0", features = ["getrandom"] }
 etherparse = "0.21.1"
 criterion = { version = "0.8.2", features = ["html_reports"] }
 jiff = { version = "1", default-features = false, features = ["std"] }
+
+[target.'cfg(target_os = "none")'.dev-dependencies]
+cortex-m = { version = "0.7", features = ["critical-section-single-core"] }
+embedded-alloc = "0.7"
+panic-semihosting = "0.7"
 
 [[bench]]
 name = "blake2s"
@@ -69,9 +74,3 @@ codegen-units = 1
 [profile.bench]
 lto = true
 codegen-units = 1
-
-# The `no_std` example shares the lock file, so CI tracks its code size with the same dependencies.
-# Commands in the repository root still build only `sanstun`.
-[workspace]
-members = ["examples/no-std"]
-default-members = ["."]

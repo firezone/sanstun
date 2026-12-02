@@ -80,11 +80,11 @@ jobs:
         with:
           key: thumbv7em-none-eabi
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo build --release --package no-std-example --target thumbv7em-none-eabi
+      - run: cargo build --release --example no_std --no-default-features --features rust-crypto --target thumbv7em-none-eabi
       - name: Check the no_std example's code size
         run: |
           llvm_size="$(rustc --print sysroot)/lib/rustlib/x86_64-unknown-linux-gnu/bin/llvm-size"
-          size=$("$llvm_size" -A target/thumbv7em-none-eabi/release/no-std-example |
+          size=$("$llvm_size" -A target/thumbv7em-none-eabi/release/examples/no_std |
             awk '$1 == ".text" || $1 == ".rodata" { total += $2 } END { print total }')
           echo "Code size: $size bytes (limit $LIMIT)"
           if [ "$size" -gt "$LIMIT" ]; then

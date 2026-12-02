@@ -656,17 +656,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8d5439c4ad607c3c23abf66de8c8bf57ba8adcd1f129e699851a6e43935d339d"
 
 [[package]]
-name = "no-std-example"
-version = "0.0.0"
-dependencies = [
- "cortex-m",
- "embedded-alloc",
- "panic-semihosting",
- "sanstun",
- "zeroize",
-]
-
-[[package]]
 name = "num-traits"
 version = "0.2.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -938,10 +927,13 @@ dependencies = [
  "blake2",
  "chacha20",
  "chacha20poly1305",
+ "cortex-m",
  "criterion",
+ "embedded-alloc",
  "etherparse",
  "hmac",
  "jiff",
+ "panic-semihosting",
  "rand",
  "ring",
  "subtle",

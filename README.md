@@ -27,7 +27,7 @@ It features a re-designed API and internals that are tuned for maximizing throug
   Disable default features to use it. If both are enabled, `ring` is used.
 - `std` (default): enables the standard library in dependencies, for example `Timestamp::now()`.
   Disable default features and enable `rust-crypto` to build for targets without the standard library; `sanstun` then only needs `alloc`.
-  [`examples/no-std`](examples/no-std/src/main.rs) is a bare-metal handshake and data exchange; build it with `cargo build --release -p no-std-example --target thumbv7em-none-eabi`.
+  [`examples/no_std.rs`](examples/no_std.rs) is a bare-metal handshake and data exchange; build it with `cargo build --release --example no_std --no-default-features --features rust-crypto --target thumbv7em-none-eabi`.
 
 ## Out-of-scope
 

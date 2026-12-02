@@ -1,15 +1,20 @@
 //! A bare-metal WireGuard exchange that CI builds to track linked code size.
 
-#![no_std]
-#![no_main]
+#![cfg_attr(target_os = "none", no_std)]
+#![cfg_attr(target_os = "none", no_main)]
 
+#[cfg(target_os = "none")]
 use core::mem::MaybeUninit;
 use core::net::SocketAddr;
 use core::num::NonZeroUsize;
+#[cfg(target_os = "none")]
 use core::ptr::{read_volatile, write_volatile};
 
+#[cfg(target_os = "none")]
 use cortex_m as _;
+#[cfg(target_os = "none")]
 use embedded_alloc::LlffHeap;
+#[cfg(target_os = "none")]
 use panic_semihosting as _;
 use sanstun::{Committed, Event, Interface, Received, ReceivedMessage, Timestamp, TunnelConfig};
 use zeroize::Zeroizing;
@@ -17,16 +22,20 @@ use zeroize::Zeroizing;
 // A firmware would provide entropy, a clock, and an output. Volatile accesses model those
 // boundaries so the linker measures the protocol code used by the example. This single-threaded
 // demo does not install interrupts.
+#[cfg(target_os = "none")]
 static mut ALICE_SEED: [u8; 32] = [1; 32];
+#[cfg(target_os = "none")]
 static mut BOB_SEED: [u8; 32] = [2; 32];
+#[cfg(target_os = "none")]
 static mut CLOCK: i64 = 1_700_000_000;
+#[cfg(target_os = "none")]
 static mut OUTPUT: MaybeUninit<ExchangeOutput> = MaybeUninit::uninit();
 
+#[cfg(target_os = "none")]
 #[global_allocator]
 static HEAP: LlffHeap = LlffHeap::empty();
 
-// Values an application would forward to its packet, UDP, and timer drivers. This example stores
-// the entire value in OUTPUT for the platform to consume, so no Rust code reads the fields.
+// Values an application would forward to its packet, UDP, and timer drivers.
 #[allow(dead_code)]
 struct ExchangeOutput {
     packet: Option<([u8; 128], usize)>,
@@ -34,6 +43,7 @@ struct ExchangeOutput {
     next_timeout: Option<Timestamp>,
 }
 
+#[cfg(target_os = "none")]
 #[unsafe(no_mangle)]
 pub extern "C" fn _start() -> ! {
     unsafe {
@@ -47,6 +57,12 @@ pub extern "C" fn _start() -> ! {
     loop {
         core::hint::spin_loop();
     }
+}
+
+#[cfg(not(target_os = "none"))]
+fn main() {
+    let result = exchange([1; 32], [2; 32], Timestamp::constant(1_700_000_000, 0));
+    assert!(result.packet.is_some());
 }
 
 fn exchange(alice_seed: [u8; 32], bob_seed: [u8; 32], now: Timestamp) -> ExchangeOutput {
