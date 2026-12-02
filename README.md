@@ -27,6 +27,8 @@ It features a re-designed API and internals that are tuned for maximizing throug
   Disable default features to use it. If both are enabled, `ring` is used.
 - `std` (default): enables the standard library in dependencies, for example `Timestamp::now()`.
   Disable default features and enable `rust-crypto` to build for targets without the standard library; `sanstun` then only needs `alloc`.
+- `precomputed-x25519-tables` (default): speeds up generating X25519 keys, and so handshakes, with about 30 KB of precomputed tables.
+  Disable default features to leave them out on targets with little flash.
 
 ## Out-of-scope
 

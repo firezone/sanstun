@@ -69,7 +69,7 @@ jobs:
     env:
       # Bytes of `.text` + `.rodata`. Raise it when growth is intended, lower it when the library
       # shrinks.
-      LIMIT: 175000
+      LIMIT: 145000
     steps:
       - uses: actions/checkout@v7.0.1
       - run: rustup toolchain install

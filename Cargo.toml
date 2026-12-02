@@ -9,7 +9,8 @@ edition = "2024"
 rust-version = "1.91"
 
 [features]
-default = ["ring", "std"]
+default = ["precomputed-x25519-tables", "ring", "std"]
+precomputed-x25519-tables = ["x25519-dalek/precomputed-tables"] # Faster handshakes for about 30 KB of tables.
 ring = ["dep:ring"] # Takes priority if both backends are enabled.
 rust-crypto = ["dep:chacha20poly1305"] # Useful for portability as it doesn't depend on a C compiler.
 std = ["jiff/std", "subtle/std", "tracing/std"] # Disable for targets without the standard library.
@@ -18,9 +19,10 @@ std = ["jiff/std", "subtle/std", "tracing/std"] # Disable for targets without th
 tracing = { version = "0.1.44", default-features = false }
 ring = { version = "0.17", optional = true }
 chacha20poly1305 = { version = "0.11.0", default-features = false, features = ["zeroize"], optional = true }
-x25519-dalek = { version = "3.0.0", features = [
+x25519-dalek = { version = "3.0.0", default-features = false, features = [
     "reusable_secrets",
     "static_secrets",
+    "zeroize",
 ] }
 rand = { version = "0.10", default-features = false, features = ["std_rng"] }
 blake2 = "0.11.0"
@@ -33,7 +35,7 @@ jiff = { version = "1", default-features = false }
 [dev-dependencies]
 ring = "0.17"
 rand = "0.10"
-x25519-dalek = { version = "3.0.0", features = ["getrandom"] }
+x25519-dalek = { version = "3.0.0", default-features = false, features = ["getrandom"] }
 etherparse = "0.21.1"
 criterion = { version = "0.8.2", features = ["html_reports"] }
 jiff = { version = "1", default-features = false, features = ["std"] }

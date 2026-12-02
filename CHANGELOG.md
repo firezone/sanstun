@@ -24,6 +24,8 @@ Releases follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `ring` stays the default and is used if both are enabled. [#172](https://github.com/firezone/sanstun/pull/172)
 - sanstun builds without the standard library when the new default `std` feature is disabled, and only needs `alloc`.
   Use `default-features = false, features = ["rust-crypto"]` for bare-metal targets. [#160](https://github.com/firezone/sanstun/pull/160)
+- The default `precomputed-x25519-tables` feature speeds up X25519 key generation with about 30 KB of tables.
+  Disabling default features leaves them out. [#180](https://github.com/firezone/sanstun/pull/180)
 
 ### Fixed
 
