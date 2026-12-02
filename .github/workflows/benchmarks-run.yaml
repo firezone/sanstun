@@ -27,7 +27,6 @@ jobs:
       BENCHER_PROJECT: sanstun
       BENCHER_API_KEY: ${{ secrets.BENCHER_API_KEY }}
       BENCHER_SPEC: intel-v1
-      EVENT: ${{ github.event.workflow_run.event }}
       HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -36,30 +35,6 @@ jobs:
           RUN_ID: ${{ github.event.workflow_run.id }}
         run: gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name benches --dir artifact
       - uses: bencherdev/bencher@v0.6.18
-      - name: Resolve Bencher branch
-        run: |
-          set -euo pipefail
-
-          if [ "$EVENT" = pull_request ]; then
-            pr=$(head -c 16 artifact/pr-number | tr -d '\n')
-            [[ "$pr" =~ ^[0-9]+$ ]] || { echo "Invalid PR number"; exit 1; }
-
-            # The artifact names the PR, so check that it really belongs to this run.
-            read -r pr_head base_ref base_sha < <(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq '[.head.sha, .base.ref, .base.sha] | @tsv')
-            [ "$pr_head" = "$HEAD_SHA" ] || { echo "PR #$pr is not at $HEAD_SHA"; exit 1; }
-            [ "$base_ref" = main ] || { echo "PR #$pr does not target main"; exit 1; }
-
-            {
-              echo "PR_NUMBER=$pr"
-              echo "BENCHER_BRANCH=pr-$pr"
-              echo "BASE_SHA=$base_sha"
-            } >> "$GITHUB_ENV"
-          elif [ "$EVENT" = push ]; then
-            echo "BENCHER_BRANCH=main" >> "$GITHUB_ENV"
-          else
-            echo "Unexpected event $EVENT"
-            exit 1
-          fi
       - name: Push image to the Bencher registry
         run: |
           set -euo pipefail
@@ -70,33 +45,44 @@ jobs:
           docker login registry.bencher.dev -u "$BENCHER_PROJECT" --password-stdin <<< "$BENCHER_API_KEY"
           docker push "$image"
           echo "IMAGE=$image" >> "$GITHUB_ENV"
-      - name: Run on Bencher Bare Metal
+      # Bare Metal jobs can queue behind others, so only submit the job.
+      # Bencher starts its GitHub Check, then posts the results once the job has run.
+      - name: Run on Bencher Bare Metal (main)
+        if: github.event.workflow_run.event == 'push'
+        run: |
+          bencher run \
+            --branch main \
+            --threshold-measure latency \
+            --threshold-test t_test \
+            --threshold-min-sample-size 10 \
+            --threshold-max-sample-size 64 \
+            --threshold-upper-boundary 0.99 \
+            --thresholds-reset \
+            --hash "$HEAD_SHA" \
+            --testbed "bare-metal-$BENCHER_SPEC" \
+            --spec "$BENCHER_SPEC" \
+            --image "$IMAGE" \
+            --job-timeout 1800 \
+            --adapter rust_criterion \
+            --github-actions "$GH_TOKEN" \
+            --ci-only-on-alert \
+            --detach
+      - name: Run on Bencher Bare Metal (PR)
+        if: github.event.workflow_run.event == 'pull_request'
+        env:
+          HEAD_LABEL: ${{ github.event.workflow_run.head_repository.owner.login }}:${{ github.event.workflow_run.head_branch }}
         run: |
           set -euo pipefail
 
-          if [ "$BENCHER_BRANCH" = main ]; then
-            args=(
-              --threshold-measure latency
-              --threshold-test t_test
-              --threshold-min-sample-size 10
-              --threshold-max-sample-size 64
-              --threshold-upper-boundary 0.99
-              --thresholds-reset
-            )
-          else
-            args=(
-              --start-point main
-              --start-point-hash "$BASE_SHA"
-              --start-point-clone-thresholds
-              --start-point-reset
-              --ci-number "$PR_NUMBER"
-            )
-          fi
+          read -r pr base_sha < <(gh api "repos/$GITHUB_REPOSITORY/pulls?head=$HEAD_LABEL&state=open" --jq '.[0] | [.number, .base.sha] | @tsv')
 
-          # Bare Metal jobs can queue behind others, so only submit the job.
-          # Bencher starts its GitHub Check, then posts the results once the job has run.
-          bencher run "${args[@]}" \
-            --branch "$BENCHER_BRANCH" \
+          bencher run \
+            --branch "pr-$pr" \
+            --start-point main \
+            --start-point-hash "$base_sha" \
+            --start-point-clone-thresholds \
+            --start-point-reset \
+            --ci-number "$pr" \
             --hash "$HEAD_SHA" \
             --testbed "bare-metal-$BENCHER_SPEC" \
             --spec "$BENCHER_SPEC" \
