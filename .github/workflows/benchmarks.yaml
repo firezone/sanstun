@@ -42,7 +42,7 @@ jobs:
           docker build -f benches/Dockerfile -t benches benches-image
           docker save benches | gzip > out/image.tar.gz
           echo "${PR_NUMBER:-}" > out/pr-number
-      - uses: actions/upload-artifact@v7.0.1
+      - uses: actions/upload-artifact@v7.0.0
         with:
           name: benches
           path: out/

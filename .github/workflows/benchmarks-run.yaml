@@ -31,12 +31,10 @@ jobs:
       HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/download-artifact@v8.0.1
-        with:
-          name: benches
-          path: artifact
-          run-id: ${{ github.event.workflow_run.id }}
-          github-token: ${{ github.token }}
+      - name: Download artifact
+        env:
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name benches --dir artifact
       - uses: bencherdev/bencher@v0.6.18
       - name: Resolve Bencher branch
         run: |

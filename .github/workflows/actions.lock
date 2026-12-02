@@ -3,9 +3,11 @@
 # Docs: https://gh.io/actions-lockfile
 version: 'v0.0.3'
 workflows:
+    '.github/workflows/benchmarks-run.yaml':
+        - 'bencherdev/bencher@v0.6.18'
     '.github/workflows/benchmarks.yaml':
         - 'actions/checkout@v7.0.1'
-        - 'bencherdev/bencher@v0.6.18'
+        - 'actions/upload-artifact@v7.0.0'
         - 'swatinem/rust-cache@v2.9.3'
     '.github/workflows/bump-version.yaml':
         - 'actions/checkout@v7.0.1'
@@ -45,6 +47,11 @@ dependencies:
         commit: 'sha1-368f82528645a54fb793d4d04e342629a3f51346'
         owner_id: 44036562
         repo_id: 438112499
+    'actions/upload-artifact@v7.0.0':
+        ref: 'v7.0.0'
+        commit: 'sha1-bbbca2ddaa5d8feaa63e36b76fdaad77386f024f'
+        owner_id: 44036562
+        repo_id: 192625955
     'actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f':
         ref: 'v7.0.0'
         commit: 'sha1-bbbca2ddaa5d8feaa63e36b76fdaad77386f024f'
