@@ -1,0 +1,94 @@
+name: Benchmarks (run)
+
+# Runs with the Bencher API key in the context of `main`, also for PRs from forks.
+# Never check out or execute anything from the triggering run: the artifact is untrusted.
+# Its image only ever runs on Bencher's Bare Metal runners.
+on:
+  workflow_run:
+    workflows: ["Benchmarks"]
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: true
+
+jobs:
+  bencher:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.actor.login != 'dependabot[bot]'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read # Download the artifact
+      checks: write # Bencher's GitHub Check
+      pull-requests: read
+    env:
+      BENCHER_PROJECT: sanstun
+      BENCHER_API_KEY: ${{ secrets.BENCHER_API_KEY }}
+      BENCHER_SPEC: intel-v1
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Download artifact
+        env:
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name benches --dir artifact
+      - uses: bencherdev/bencher@v0.6.18
+      - name: Push image to the Bencher registry
+        run: |
+          set -euo pipefail
+
+          image="registry.bencher.dev/$BENCHER_PROJECT:$HEAD_SHA"
+          docker load -i artifact/image.tar.gz
+          docker tag benches "$image"
+          docker login registry.bencher.dev -u "$BENCHER_PROJECT" --password-stdin <<< "$BENCHER_API_KEY"
+          docker push "$image"
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
+      # Bare Metal jobs can queue behind others, so only submit the job.
+      # Bencher starts its GitHub Check, then posts the results once the job has run.
+      - name: Run on Bencher Bare Metal (main)
+        if: github.event.workflow_run.event == 'push'
+        run: |
+          bencher run \
+            --branch main \
+            --threshold-measure latency \
+            --threshold-test t_test \
+            --threshold-min-sample-size 10 \
+            --threshold-max-sample-size 64 \
+            --threshold-upper-boundary 0.99 \
+            --thresholds-reset \
+            --hash "$HEAD_SHA" \
+            --testbed "bare-metal-$BENCHER_SPEC" \
+            --spec "$BENCHER_SPEC" \
+            --image "$IMAGE" \
+            --job-timeout 1800 \
+            --adapter rust_criterion \
+            --github-actions "$GH_TOKEN" \
+            --ci-only-on-alert \
+            --detach
+      - name: Run on Bencher Bare Metal (PR)
+        if: github.event.workflow_run.event == 'pull_request'
+        env:
+          HEAD_LABEL: ${{ github.event.workflow_run.head_repository.owner.login }}:${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+
+          read -r pr base_sha < <(gh api "repos/$GITHUB_REPOSITORY/pulls?head=$HEAD_LABEL&state=open" --jq '.[0] | [.number, .base.sha] | @tsv')
+
+          bencher run \
+            --branch "pr-$pr" \
+            --start-point main \
+            --start-point-hash "$base_sha" \
+            --start-point-clone-thresholds \
+            --start-point-reset \
+            --ci-number "$pr" \
+            --hash "$HEAD_SHA" \
+            --testbed "bare-metal-$BENCHER_SPEC" \
+            --spec "$BENCHER_SPEC" \
+            --image "$IMAGE" \
+            --job-timeout 1800 \
+            --adapter rust_criterion \
+            --github-actions "$GH_TOKEN" \
+            --ci-only-on-alert \
+            --detach

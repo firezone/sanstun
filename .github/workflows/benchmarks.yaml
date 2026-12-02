@@ -14,78 +14,33 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  bencher:
-    # Runs with the Bencher API key, so never for code from forks. Dependabot's PRs get no access to it.
-    if: >-
-      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
-      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
+  # Runs without secrets, so it is safe for PRs from forks.
+  # `benchmarks-run.yaml` submits the image it builds to Bencher.
+  build:
     # The binaries link against the runner's glibc, so this has to match the image's base.
     runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-    env:
-      BENCHER_PROJECT: sanstun
-      BENCHER_API_KEY: ${{ secrets.BENCHER_API_KEY }}
-      BENCHER_SPEC: intel-v1
     steps:
       - uses: actions/checkout@v7.0.1
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - uses: bencherdev/bencher@v0.6.18
       # Runs each benchmark once, so a broken one fails here instead of on Bencher.
       - name: Test benches
         run: cargo bench --benches -- --test
-      - name: Push image to the Bencher registry
+      - name: Build image
         run: |
           set -euo pipefail
 
-          mkdir benches-image
+          mkdir benches-image out
           cargo bench --no-run --message-format=json \
             | jq -r 'select(.reason == "compiler-artifact" and .target.kind == ["bench"]) | .executable, "benches-image/\(.target.name)"' \
             | xargs -n 2 cp
 
-          image="registry.bencher.dev/$BENCHER_PROJECT:$GITHUB_SHA"
-          docker build -f benches/Dockerfile -t "$image" benches-image
-          docker login registry.bencher.dev -u "$BENCHER_PROJECT" --password-stdin <<< "$BENCHER_API_KEY"
-          docker push "$image"
-          echo "IMAGE=$image" >> "$GITHUB_ENV"
-      - name: Run on Bencher Bare Metal
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            args=(
-              --branch "$GITHUB_HEAD_REF"
-              --start-point "$GITHUB_BASE_REF"
-              --start-point-hash "$BASE_SHA"
-              --start-point-clone-thresholds
-              --start-point-reset
-            )
-          else
-            args=(
-              --branch main
-              --threshold-measure latency
-              --threshold-test t_test
-              --threshold-min-sample-size 10
-              --threshold-max-sample-size 64
-              --threshold-upper-boundary 0.99
-              --thresholds-reset
-            )
-          fi
-
-          # Bare Metal jobs can queue behind others, so only submit the job.
-          # Bencher starts its GitHub Check, then posts the results once the job has run.
-          bencher run "${args[@]}" \
-            --testbed "bare-metal-$BENCHER_SPEC" \
-            --spec "$BENCHER_SPEC" \
-            --image "$IMAGE" \
-            --job-timeout 1800 \
-            --adapter rust_criterion \
-            --github-actions "$GH_TOKEN" \
-            --ci-only-on-alert \
-            --detach
+          docker build -f benches/Dockerfile -t benches benches-image
+          docker save benches | gzip > out/image.tar.gz
+      - uses: actions/upload-artifact@v7.0.0
+        with:
+          name: benches
+          path: out/
+          retention-days: 1
