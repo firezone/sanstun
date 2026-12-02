@@ -13,7 +13,7 @@ Releases follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   This simplifies many internals and allows `Interface::new` to no longer require a separate `unix` timestamp. [#171](https://github.com/firezone/sanstun/pull/171)
 - The minimum supported Rust version is now 1.91.
 - Timer deadlines saturate at `Timestamp::MAX` instead of panicking.
-  This keeps jiff's error formatting, 100–185 KB on a microcontroller whose panic handler prints messages, out of the binary. [#177](https://github.com/firezone/sanstun/pull/177)
+  This allows the compiler to optimize away error formatting code and thus reduce binary size. [#177](https://github.com/firezone/sanstun/pull/177)
 
 ### Added
 
