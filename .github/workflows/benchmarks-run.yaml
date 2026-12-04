@@ -34,7 +34,7 @@ jobs:
         env:
           RUN_ID: ${{ github.event.workflow_run.id }}
         run: gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name benches --dir artifact
-      - uses: bencherdev/bencher@v0.6.18
+      - uses: bencherdev/bencher@v0.6.19
       - name: Push image to the Bencher registry
         run: |
           set -euo pipefail
