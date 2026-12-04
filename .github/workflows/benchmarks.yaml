@@ -39,7 +39,7 @@ jobs:
 
           docker build -f benches/Dockerfile -t benches benches-image
           docker save benches | gzip > out/image.tar.gz
-      - uses: actions/upload-artifact@v7.0.0
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: benches
           path: out/
