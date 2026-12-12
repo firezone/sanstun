@@ -78,6 +78,10 @@ impl Session {
         self.established_at
     }
 
+    pub(crate) fn receiving_index(&self) -> Index {
+        self.receiving_index
+    }
+
     pub(crate) fn role(&self) -> Role {
         self.role
     }

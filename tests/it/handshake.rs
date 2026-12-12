@@ -361,6 +361,44 @@ fn simultaneous_handshake_initiations_converge() {
     sim.assert_connectivity();
 }
 
+// Refused initiations must not use up session indices, or a later session can take the slot of
+// one still in use.
+#[test]
+fn refused_initiations_do_not_move_later_sessions_onto_live_ones() {
+    // Allocation skips the current session's slot, so after 6 refused initiations the responder's
+    // next index wraps onto the slot of its own pending initiation.
+    for replays in 0..8 {
+        let mut sim = Sim::new();
+        let first_init = sim.initiate_handshake(A);
+        sim.route(A, first_init.clone());
+        sim.advance(secs(1));
+
+        // Both peers rekey at once while an attacker replays A's first initiation to B.
+        let init_b = sim.initiate_handshake(B);
+        let init_a = sim.force_handshake_initiation(A);
+        for _ in 0..replays {
+            let error = sim.deliver(B, &first_init).expect_err();
+            assert!(matches!(error, Error::ReplayedHandshakeInitiation));
+        }
+        let response_to_a = sim.deliver(B, &init_a).expect_one_net();
+        sim.advance(Duration::from_millis(1));
+        let response_to_b = sim.deliver(A, &init_b).expect_one_net();
+        sim.advance(Duration::from_millis(1));
+        let keepalive_a = sim.deliver(A, &response_to_a).expect_one_net();
+        let keepalive_b = sim.deliver(B, &response_to_b).expect_one_net();
+        sim.deliver(A, &keepalive_b).expect_consumed();
+        sim.deliver(B, &keepalive_a).expect_consumed();
+
+        let ip_packet = ipv4_packet(b"after the rekey");
+        let datagram = sim.encapsulate(A, &ip_packet);
+        assert_eq!(
+            sim.deliver(B, &datagram).expect_one_ip(),
+            ip_packet,
+            "after {replays} replays"
+        );
+    }
+}
+
 // §6.1: only the initiator's confirmation allows the responder to switch sessions.
 #[test]
 fn unconfirmed_sessions_never_replace_the_current_one() {
