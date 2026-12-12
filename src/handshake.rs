@@ -284,11 +284,11 @@ impl Handshake {
         initiation
     }
 
-    /// Answers a handshake initiation and establishes a session with `local_index`.
+    /// Answers a handshake initiation and establishes a session with the index from `next_index`.
     pub(super) fn receive_handshake_initialization(
         &mut self,
         packet: &HandshakeInitiation,
-        local_index: Index,
+        next_index: impl FnOnce() -> Index,
         rng: &mut impl CryptoRng,
         now: Timestamp,
     ) -> Result<([u8; HANDSHAKE_RESP_SZ], Session), Error> {
@@ -318,6 +318,7 @@ impl Handshake {
             ReplayCheck::Unchecked => return Err(Error::InitiationPredatesTunnel),
         }
 
+        let local_index = next_index();
         let (mut response, session) = self.format_handshake_response(
             hash,
             chaining_key.clone(),

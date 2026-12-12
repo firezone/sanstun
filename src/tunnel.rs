@@ -360,18 +360,25 @@ impl Tunnel {
 
         tracing::debug!(%remote_idx, "Received handshake initiation");
 
-        let local_idx = self.sessions.next_index();
-        let (packet, session) =
-            self.handshake
-                .receive_handshake_initialization(&p, local_idx, &mut self.rng, now)?;
+        let sessions = &mut self.sessions;
+        let (packet, session) = self.handshake.receive_handshake_initialization(
+            &p,
+            || sessions.next_index(),
+            &mut self.rng,
+            now,
+        )?;
+
+        tracing::debug!(
+            local_idx = %session.receiving_index(),
+            %remote_idx,
+            "Sending handshake response"
+        );
 
         self.sessions.insert(session);
 
         self.timers.tick(TimerName::TimeLastPacketReceived, now);
         self.timers.tick(TimerName::TimeLastPacketSent, now);
         self.timers.tick(TimerName::TimeLastHandshakeCompleted, now);
-
-        tracing::debug!(%local_idx, %remote_idx, "Sending handshake response");
 
         Ok(Datagram::new(packet))
     }
