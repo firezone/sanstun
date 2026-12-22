@@ -26,7 +26,7 @@ Releases follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Use `default-features = false, features = ["rust-crypto"]` for bare-metal targets. [#160](https://github.com/firezone/sanstun/pull/160)
 - The default `precomputed-x25519-tables` feature speeds up X25519 key generation with about 30 KB of tables.
   Disabling default features leaves them out. [#180](https://github.com/firezone/sanstun/pull/180)
-- `TunnelConfig::with_rekey_unused_sessions` rekeys sessions after `REKEY_AFTER_TIME` even if they never sent data, so that the initiator of an idle tunnel can always send.
+- `TunnelConfig::with_rekey_unused_sessions` rekeys sessions after `REKEY_AFTER_TIME` even if they never sent data, so that the initiator of an idle tunnel can always send. [#198](https://github.com/firezone/sanstun/pull/198)
 
 ### Fixed
 
