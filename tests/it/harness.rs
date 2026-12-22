@@ -220,6 +220,7 @@ pub struct Builder {
     psk_a: Option<[u8; 32]>,
     psk_b: Option<[u8; 32]>,
     persistent_keepalive_b: Option<Duration>,
+    rekey_unused_sessions: bool,
     seed_a: [u8; 32],
     seed_b: [u8; 32],
     static_keys: Option<([u8; 32], [u8; 32])>,
@@ -240,6 +241,11 @@ impl Builder {
 
     pub fn persistent_keepalive_b(mut self, interval: Duration) -> Self {
         self.persistent_keepalive_b = Some(interval);
+        self
+    }
+
+    pub fn rekey_unused_sessions(mut self) -> Self {
+        self.rekey_unused_sessions = true;
         self
     }
 
@@ -295,8 +301,15 @@ impl Builder {
             .with_static_private(secret_b)
             .with_handshake_limit(limit_b);
 
+        let mut config_a = tunnel_config(self.psk_a, None);
+        let mut config_b = tunnel_config(self.psk_b, self.persistent_keepalive_b);
+        if self.rekey_unused_sessions {
+            config_a = config_a.with_rekey_unused_sessions();
+            config_b = config_b.with_rekey_unused_sessions();
+        }
+
         let a = interface_a
-            .new_tunnel(public_b, tunnel_config(self.psk_a, None), start)
+            .new_tunnel(public_b, config_a, start)
             .expect("the test keys are valid");
 
         let expected_by_b = if self.responder_expects_different_key {
@@ -305,11 +318,7 @@ impl Builder {
             public_a
         };
         let b = interface_b
-            .new_tunnel(
-                expected_by_b,
-                tunnel_config(self.psk_b, self.persistent_keepalive_b),
-                start,
-            )
+            .new_tunnel(expected_by_b, config_b, start)
             .expect("the test keys are valid");
 
         Sim {
@@ -358,6 +367,7 @@ impl Sim {
             psk_a: None,
             psk_b: None,
             persistent_keepalive_b: None,
+            rekey_unused_sessions: false,
             seed_a: [1; 32],
             seed_b: [2; 32],
             static_keys: None,

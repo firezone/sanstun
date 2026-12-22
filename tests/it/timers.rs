@@ -334,6 +334,22 @@ fn initiator_renews_an_expired_session_automatically() {
     sim.assert_connectivity();
 }
 
+/// An unused session is renewed early enough that the initiator can always send.
+#[test]
+fn initiator_rekeys_unused_sessions_if_configured() {
+    let mut sim = Sim::builder().rekey_unused_sessions().build();
+    sim.establish();
+    sim.clear_log();
+
+    sim.advance(SHOULD_NOT_USE_AFTER_TIME + secs(5));
+
+    let inits = sim.sent_at(A, Kind::Init);
+    assert_eq!(inits.len(), 1);
+    assert_fires_at(inits[0], REKEY_AFTER_TIME);
+    assert!(sim.sent_at(B, Kind::Init).is_empty());
+    sim.assert_connectivity();
+}
+
 /// A used session should have rekeyed before expiry. If it expires, the tunnel
 /// gives up without another `REKEY_ATTEMPT_TIME` of retries.
 #[test]

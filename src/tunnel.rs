@@ -124,6 +124,7 @@ impl<B> core::fmt::Debug for CommittedBatch<B> {
 pub struct TunnelConfig {
     preshared_key: Option<PresharedKey>,
     persistent_keepalive: Option<Duration>,
+    rekey_unused_sessions: bool,
 }
 
 impl TunnelConfig {
@@ -142,6 +143,18 @@ impl TunnelConfig {
 
         self
     }
+
+    /// Rekeys sessions we initiated after 120 seconds (`REKEY_AFTER_TIME`), even if we never sent
+    /// data on them.
+    ///
+    /// By default, an unused session is only renewed once it expires. The initiator stops sending
+    /// `KEEPALIVE_TIMEOUT` before that, so [`Tunnel::begin_encapsulate`] fails with
+    /// [`Error::NoCurrentSession`] until the new session is established.
+    pub fn with_rekey_unused_sessions(mut self) -> Self {
+        self.rekey_unused_sessions = true;
+
+        self
+    }
 }
 
 /// A point-to-point WireGuard connection.
@@ -153,6 +166,7 @@ pub struct Tunnel {
     events: RingBuffer<Event, 16>,
     first_initiation_at: Option<Timestamp>,
     established: bool,
+    rekey_unused_sessions: bool,
 
     /// Reserves this tunnel's index in its [`Interface`](crate::Interface) while the tunnel is alive.
     _index_lease: Arc<()>,
@@ -208,6 +222,7 @@ impl Tunnel {
             events: RingBuffer::new(),
             first_initiation_at: None,
             established: false,
+            rekey_unused_sessions: config.rekey_unused_sessions,
             _index_lease: index_lease,
             _peer_lease: peer_lease,
         })
@@ -604,10 +619,10 @@ impl Tunnel {
             }
         } else {
             if self
-                .rekey_after_time_on_send()
+                .rekey_after_time()
                 .is_some_and(|deadline| now >= deadline)
             {
-                tracing::debug!("Rekeying after sending data (REKEY_AFTER_TIME)");
+                tracing::debug!("Rekeying session (REKEY_AFTER_TIME)");
                 handshake_initiation_required = true;
             }
 
@@ -739,7 +754,7 @@ impl Tunnel {
                 .and_then(|_| self.timers.next_persistent_keepalive());
 
             common_timers
-                .chain(self.rekey_after_time_on_send())
+                .chain(self.rekey_after_time())
                 .chain(self.rekey_after_messages())
                 .chain(self.reject_after_time_on_receive())
                 .chain(self.timers.rekey_after_time_without_response())
@@ -758,8 +773,11 @@ impl Tunnel {
         Some(self.timers[TimerName::TimeLastPacketSent])
     }
 
-    fn rekey_after_time_on_send(&self) -> Option<Timestamp> {
-        self.sessions.current()?.rekey_after_time_on_send()
+    fn rekey_after_time(&self) -> Option<Timestamp> {
+        self.sessions
+            .current()
+            .filter(|s| s.sent_data() || self.rekey_unused_sessions)?
+            .rekey_after_time()
     }
 
     fn reject_after_time_on_receive(&self) -> Option<Timestamp> {
