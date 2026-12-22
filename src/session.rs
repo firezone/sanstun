@@ -91,9 +91,9 @@ impl Session {
         self.sent_data
     }
 
-    /// Returns the rekey deadline for an initiator session that has sent data.
-    pub(crate) fn rekey_after_time_on_send(&self) -> Option<Timestamp> {
-        if self.role != Role::Initiator || !self.sent_data {
+    /// Returns the [`REKEY_AFTER_TIME`] deadline of an initiator session.
+    pub(crate) fn rekey_after_time(&self) -> Option<Timestamp> {
+        if self.role != Role::Initiator {
             return None;
         }
 
