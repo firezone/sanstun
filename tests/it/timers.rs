@@ -319,18 +319,54 @@ fn responder_does_not_encrypt_on_an_expired_session_before_timers_run() {
     ));
 }
 
-/// The initiator renews an unused session on expiry, without waiting for outgoing data.
+/// An unused session lapses without a new handshake. The tunnel remains usable.
 #[test]
-fn initiator_renews_an_expired_session_automatically() {
+fn unused_session_lapses() {
     let mut sim = Sim::connected();
 
     sim.advance(REJECT_AFTER_TIME + secs(10));
 
-    let inits = sim.sent_at(A, Kind::Init);
+    for peer in [A, B] {
+        assert!(sim.sent_at(peer, Kind::Init).is_empty());
+        assert!(!sim.is_established(peer));
+        assert!(!sim.tunn(peer).is_expired());
+    }
+    assert!(matches!(
+        sim.try_encapsulate(A, &ipv4_packet(b"no session")),
+        Err(Error::NoCurrentSession)
+    ));
+
+    sim.establish();
+    sim.assert_connectivity();
+}
+
+/// Persistent keepalives keep a session established even if only the responder sends them.
+#[test]
+fn responder_with_persistent_keepalive_renews_an_expired_session() {
+    let mut sim = Sim::builder().persistent_keepalive_b(secs(25)).build();
+    sim.establish();
+    sim.clear_log();
+
+    sim.advance(REJECT_AFTER_TIME + secs(10));
+
+    assert!(sim.sent_at(A, Kind::Init).is_empty());
+    let inits = sim.sent_at(B, Kind::Init);
     assert_eq!(inits.len(), 1);
     assert_fires_at(inits[0], REJECT_AFTER_TIME);
-    assert!(sim.is_established(A));
-    assert!(sim.is_established(B));
+    sim.assert_connectivity();
+}
+
+/// Missing the rekey deadline, e.g. because the device was suspended, still renews the session.
+#[test]
+fn initiator_renews_an_expired_unused_session_if_configured() {
+    let mut sim = Sim::builder().rekey_unused_sessions().build();
+    sim.establish();
+    sim.clear_log();
+
+    sim.suspend(REJECT_AFTER_TIME);
+    sim.advance(secs(1));
+
+    assert_eq!(sim.sent_at(A, Kind::Init).len(), 1);
     sim.assert_connectivity();
 }
 
@@ -408,6 +444,7 @@ fn tunnel_survives_a_session_a_rekey_left_unused() {
     for peer in [A, B] {
         assert!(!sim.tunn(peer).is_expired());
     }
+    sim.establish();
     sim.assert_connectivity();
 }
 
@@ -427,6 +464,7 @@ fn data_sent_before_confirmation_does_not_count_for_the_new_session() {
     sim.advance(REJECT_AFTER_TIME + secs(10));
 
     assert_eq!(sim.expirations(B), 0);
+    sim.establish();
     sim.assert_connectivity();
 }
 

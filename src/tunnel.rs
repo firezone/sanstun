@@ -137,6 +137,8 @@ impl TunnelConfig {
 
     /// Configures persistent keepalives at `interval`.
     ///
+    /// This also keeps a session established, regardless of which peer initiated it.
+    ///
     /// A zero interval disables persistent keepalives.
     pub fn with_persistent_keepalive(mut self, interval: Duration) -> Self {
         self.persistent_keepalive = Some(interval).filter(|interval| !interval.is_zero());
@@ -147,9 +149,8 @@ impl TunnelConfig {
     /// Rekeys sessions we initiated after 120 seconds (`REKEY_AFTER_TIME`), even if we never sent
     /// data on them.
     ///
-    /// By default, an unused session is only renewed once it expires. The initiator stops sending
-    /// `KEEPALIVE_TIMEOUT` before that, so [`Tunnel::begin_encapsulate`] fails with
-    /// [`Error::NoCurrentSession`] until the new session is established.
+    /// By default, an unused session lapses, and [`Tunnel::begin_encapsulate`] fails with
+    /// [`Error::NoCurrentSession`] until a new one is established.
     pub fn with_rekey_unused_sessions(mut self) -> Self {
         self.rekey_unused_sessions = true;
 
@@ -222,7 +223,8 @@ impl Tunnel {
             events: RingBuffer::new(),
             first_initiation_at: None,
             established: false,
-            rekey_unused_sessions: config.rekey_unused_sessions,
+            rekey_unused_sessions: config.rekey_unused_sessions
+                || config.persistent_keepalive.is_some(),
             _index_lease: index_lease,
             _peer_lease: peer_lease,
         })
@@ -273,6 +275,9 @@ impl Tunnel {
     ///
     /// The batch borrows the tunnel until [`EncapsulateBatch::finish`] reserves its counters,
     /// so the counters of one batch are consecutive.
+    ///
+    /// Fails with [`Error::NoCurrentSession`] if there is no session to send on. Start one with
+    /// [`Tunnel::initiate_handshake`].
     pub fn begin_encapsulate(
         &mut self,
         now: jiff::Timestamp,
@@ -585,7 +590,12 @@ impl Tunnel {
                 return;
             }
 
-            if expired_current.role() == Role::Initiator && !self.handshake.is_in_progress() {
+            let renew = match expired_current.role() {
+                Role::Initiator => self.rekey_unused_sessions,
+                Role::Responder => self.timers.next_persistent_keepalive().is_some(),
+            };
+
+            if renew && !self.handshake.is_in_progress() {
                 handshake_initiation_required = true;
             }
         }

@@ -14,6 +14,7 @@ Releases follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The minimum supported Rust version is now 1.91.
 - Timer deadlines saturate at `Timestamp::MAX` instead of panicking.
   This allows the compiler to optimize away error formatting code and thus reduce binary size. [#177](https://github.com/firezone/sanstun/pull/177)
+- **Breaking:** A session that never sent data now lapses when it expires instead of being renewed, unless persistent keepalives or `TunnelConfig::with_rekey_unused_sessions` are configured. [#198](https://github.com/firezone/sanstun/pull/198)
 
 ### Added
 
@@ -26,7 +27,7 @@ Releases follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Use `default-features = false, features = ["rust-crypto"]` for bare-metal targets. [#160](https://github.com/firezone/sanstun/pull/160)
 - The default `precomputed-x25519-tables` feature speeds up X25519 key generation with about 30 KB of tables.
   Disabling default features leaves them out. [#180](https://github.com/firezone/sanstun/pull/180)
-- `TunnelConfig::with_rekey_unused_sessions` rekeys sessions after `REKEY_AFTER_TIME` even if they never sent data, so that the initiator of an idle tunnel can always send. [#198](https://github.com/firezone/sanstun/pull/198)
+- `TunnelConfig::with_rekey_unused_sessions` rekeys sessions after `REKEY_AFTER_TIME` even if they never sent data, so that an idle tunnel always has a session to send on. [#198](https://github.com/firezone/sanstun/pull/198)
 
 ### Fixed
 
