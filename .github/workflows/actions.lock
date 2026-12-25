@@ -4,7 +4,7 @@
 version: 'v0.0.3'
 workflows:
     '.github/workflows/benchmarks-run.yaml':
-        - 'bencherdev/bencher@v0.6.19'
+        - 'bencherdev/bencher@v0.6.21'
     '.github/workflows/benchmarks.yaml':
         - 'actions/checkout@v7.0.1'
         - 'actions/upload-artifact@v7.0.2'
@@ -65,9 +65,9 @@ dependencies:
         repo_id: 496012378
         uses:
             - 'actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f'
-    'bencherdev/bencher@v0.6.19':
-        ref: 'v0.6.19'
-        commit: 'sha1-c1af422ce465c0caec8070ec00e1966ba24c0ef1'
+    'bencherdev/bencher@v0.6.21':
+        ref: 'v0.6.21'
+        commit: 'sha1-c6b42f11edb51a77f1df038b1b5a9f0108a03d2b'
         owner_id: 68773954
         repo_id: 282416261
     'coverallsapp/github-action@v2.3.8':
